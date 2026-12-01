@@ -1,7 +1,7 @@
 # GitHub Release 正式发布（Publish）后，把更新资产同步到 Gitee 固定 release（tag: updater），
 # 作为国内备用更新源（updater endpoints 按序回退，见 tauri.conf.json）。
 # Draft 阶段不同步，避免用户先于人工冒烟收到更新推送。
-# 也支持手动 dispatch 补同步（输入 GitHub release tag）。
+# 也可在 Actions 页面手动运行 Gitee Sync，输入 GitHub release tag 补同步。
 
 name: Gitee Sync
 

@@ -1,4 +1,4 @@
-# 快速门禁：非 master 分支每次 push 只跑轻量检查，目标 < 5 分钟出结果。
+# 快速门禁：非 master 分支每次 push 只跑轻量检查，也可在 Actions 页面手动运行。
 # master 分支的 push / PR 由 ci-full.yml 覆盖；生产构建、E2E、cargo、audit 等重活不在这里。
 
 name: CI Quick

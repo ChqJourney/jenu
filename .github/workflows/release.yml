@@ -1,4 +1,4 @@
-# 一键发布：GitHub Actions 页面手动触发（Run workflow），输入版本号即可。
+# 一键发布：在 GitHub Actions 页面选择 Release，点击 Run workflow 并输入版本号。
 #
 # 流程：快速门禁 → bump 版本号 + 固化 CHANGELOG + 打 tag → Windows 构建 → Draft Release。
 # Draft Release 创建后需人工下载冒烟测试，确认无误后在 Release 页面点 Publish；
