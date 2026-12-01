@@ -1,0 +1,49 @@
+[package]
+name = "app"
+version = "1.6.0"
+description = "AI assistant for understanding complex professional documents"
+authors = ["Jenu Team"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ChqJourney/jenu"
+edition = "2021"
+rust-version = "1.90"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.11.3", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-process = "2"
+sha2 = "0.10"
+hex = "0.4"
+open = "5"
+tempfile = "3"
+reqwest = { version = "0.12", features = ["stream", "json"] }
+tokio = { version = "1", features = ["fs", "io-util", "time"] }
+futures-util = "0.3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }
+
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,115 @@
+.link-preview-popup {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-content);
+  border: none;
+  border-radius: 8px;
+  box-shadow: var(--shadow-popup);
+  overflow: hidden;
+  z-index: 500;
+}
+
+.link-preview-popup.pinned {
+  box-shadow:
+    var(--shadow-popup),
+    0 0 0 1px var(--accent);
+}
+
+.link-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 6px;
+  background: var(--surface-header-alt);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: move;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.link-preview-title {
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-content);
+  cursor: pointer;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.link-preview-title:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.link-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.link-preview-pin.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.link-preview-body {
+  flex: 1;
+  overflow: auto;
+  background: var(--surface-titlebar-alt);
+  /* 内容区左键拖拽平移（手型工具），usePanScroll 仅在内容溢出时启动。 */
+  cursor: grab;
+}
+
+.link-preview-body.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.link-preview-body canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  background: var(--surface-content);
+}
+
+.link-preview-status {
+  position: absolute;
+  inset: 32px 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.link-preview-status.error {
+  color: var(--danger-alt);
+}
+
+.link-preview-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 0%,
+    transparent 50%,
+    rgba(var(--ink-rgb), 0.3) 50%,
+    rgba(var(--ink-rgb), 0.3) 60%,
+    transparent 60%,
+    transparent 70%,
+    rgba(var(--ink-rgb), 0.3) 70%,
+    rgba(var(--ink-rgb), 0.3) 80%,
+    transparent 80%
+  );
+}

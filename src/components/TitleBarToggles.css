@@ -1,0 +1,210 @@
+/* ═════════════════════════════════════════════════════
+   TitleBarToggles — 标题栏中部的快捷状态开关与模型显示
+   设计语言与 TitleBar 一致：30px 高、7px 圆角、
+   slate 中性色 + blue-600 强调色、轻量 hover 反馈。
+   ═════════════════════════════════════════════════════ */
+
+.titlebar-toggles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ── 当前平台 / 模型（纯展示） ───────────────────── */
+.titlebar-model-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-slate-500); /* slate-500 */
+  background: rgba(var(--ink-rgb), 0.07);
+  border: 1px solid rgba(var(--ink-rgb), 0.1);
+  border-radius: 7px;
+  cursor: default;
+  max-width: 260px;
+  user-select: none;
+}
+
+.titlebar-model-display .icon {
+  color: var(--text-slate-400); /* slate-400 */
+  flex-shrink: 0;
+}
+
+.titlebar-model-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 开关按钮 ───────────────────────────────────── */
+.titlebar-toggle {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-slate-500); /* slate-500 */
+  background: transparent;
+  border: 1px solid rgba(var(--ink-rgb), 0.14);
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.titlebar-toggle:hover {
+  background: rgba(var(--ink-rgb), 0.08);
+  color: var(--text-slate-700); /* slate-700 */
+}
+
+.titlebar-toggle:active {
+  transform: translateY(0.5px);
+}
+
+/* 开启态：与 .titlebar-open-btn 同一套蓝色 tinted 语言 */
+.titlebar-toggle.on {
+  color: var(--blue-600); /* blue-600 */
+  background: rgba(var(--accent-rgb), 0.08);
+  border-color: rgba(var(--accent-rgb), 0.2);
+}
+
+.titlebar-toggle.on:hover {
+  background: rgba(var(--accent-rgb), 0.13);
+  border-color: rgba(var(--accent-rgb), 0.3);
+  color: var(--blue-700); /* blue-700 */
+}
+
+.titlebar-toggle-label {
+  flex-shrink: 0;
+}
+
+/* ── 迷你 switch 指示 ───────────────────────────── */
+.titlebar-toggle-switch {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.24);
+  transition: background 0.15s ease;
+}
+
+.titlebar-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-content);
+  box-shadow: 0 1px 2px rgba(var(--ink-rgb), 0.18);
+  transition: transform 0.15s ease;
+}
+
+.titlebar-toggle.on .titlebar-toggle-switch {
+  background: var(--blue-600); /* blue-600 */
+}
+
+.titlebar-toggle.on .titlebar-toggle-knob {
+  transform: translateX(10px);
+}
+
+/* ── 开启确认弹窗 ───────────────────────────────── */
+.titlebar-toggle-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(var(--ink-rgb), 0.36);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 300;
+}
+
+.titlebar-toggle-modal {
+  width: 380px;
+  max-width: calc(100vw - 48px);
+  background: var(--surface-content);
+  border-radius: 12px;
+  padding: 20px 22px 16px;
+  box-shadow:
+    0 12px 40px rgba(var(--ink-rgb), 0.18),
+    0 2px 8px rgba(var(--ink-rgb), 0.08);
+}
+
+.titlebar-toggle-modal h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-slate-800); /* slate-800 */
+}
+
+.titlebar-toggle-modal-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-slate-600); /* slate-600 */
+}
+
+.titlebar-toggle-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.titlebar-toggle-modal-actions button {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-slate-600);
+  background: rgba(var(--ink-rgb), 0.08);
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.titlebar-toggle-modal-actions button:hover {
+  background: rgba(var(--ink-rgb), 0.14);
+}
+
+.titlebar-toggle-modal-actions button.primary {
+  color: var(--text-on-accent);
+  background: var(--blue-600); /* blue-600 */
+}
+
+.titlebar-toggle-modal-actions button.primary:hover {
+  background: var(--blue-700); /* blue-700 */
+}
+
+/* ── 窄窗口降级（必须置于文件末尾：同优先级下媒体查询不加分，
+     写在基础规则之前会被后者覆盖而失效） ───────────────────
+   窗口收窄时中部优先让位：标题栏内容均为 flex-shrink: 0，
+   总宽超出后最右侧的窗口控制按钮会被挤出窗口。
+   只隐藏纯展示的平台/模型文本即可腾出足够空间：窗口最小宽度
+   minWidth=1000（tauri.conf.json），实测 1000px、两个开关均在时
+   窗口控制按钮右缘约 992px，不溢出。历史上还有一条 980px 整体
+   隐藏开关区的规则，因小于 minWidth 永远无法触发，已移除。
+   断点 1200px 需大于全量内容的最大宽度（超长模型名顶到
+   max-width: 260px 时约 1164px），不留残余溢出缝隙。 */
+@media (max-width: 1200px) {
+  .titlebar-model-display {
+    display: none;
+  }
+}

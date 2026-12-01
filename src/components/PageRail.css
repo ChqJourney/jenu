@@ -1,0 +1,135 @@
+.page-rail-wrapper {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 80%;
+  width: 26px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.page-rail-wrapper.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.page-rail-wrapper .page-rail {
+  position: relative;
+  top: auto;
+  right: auto;
+  transform: none;
+  flex: 1;
+  width: 100%;
+  height: auto;
+}
+
+.page-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.page-rail.dragging {
+  cursor: grabbing;
+}
+
+.page-rail-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.page-rail-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-content);
+  color: var(--text-body);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(var(--ink-rgb), 0.3);
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
+}
+
+.page-rail-btn:hover:not(:disabled) {
+  background: var(--surface-sunken);
+}
+
+.page-rail-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.page-rail-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.page-rail-track {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.12);
+}
+
+.page-rail-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0;
+  border-radius: 999px;
+  background: var(--blue-material);
+}
+
+.page-rail-thumb {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-content);
+  border: 1px solid var(--border-strong);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px rgba(var(--ink-rgb), 0.3);
+}
+
+.page-rail-tip {
+  position: absolute;
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: 6px;
+  background: var(--surface-tooltip);
+  color: var(--text-on-accent);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-rail:hover .page-rail-tip,
+.page-rail.dragging .page-rail-tip {
+  opacity: 1;
+}

@@ -1,0 +1,441 @@
+.pdf-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.pdf-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--surface-content);
+  border-bottom: 1px solid var(--border-default);
+  flex-shrink: 0;
+}
+
+.pdf-controls-left,
+.pdf-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-controls-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdf-controls button {
+  padding: 6px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-body);
+  transition: background 0.15s ease;
+}
+
+.pdf-controls button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.pdf-controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pdf-controls .page-info,
+.pdf-controls .scale-input {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  min-width: 80px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-controls .scale-input {
+  width: 52px;
+  height: 26px;
+  min-width: auto;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  line-height: 24px;
+  /* input 同样不继承 body 字体，与 page-number-btn 保持一致的修复 */
+  font-family: inherit;
+  background: transparent;
+  outline: none;
+}
+
+.pdf-controls .scale-input:hover,
+.pdf-controls .scale-input:focus {
+  border-color: var(--border-strong);
+  background: var(--surface-content);
+}
+
+.pdf-controls .page-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.pdf-controls .page-number-btn {
+  min-width: 42px;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  text-align: center;
+  line-height: 24px;
+  /* 按钮不继承 body 字体（UA 默认 -webkit-small-control），
+     Windows 上与旁边 "/ 总页数" span 字体不同会导致高度不齐 */
+  font-family: inherit;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-controls .page-number-btn:hover:not(:disabled),
+.pdf-controls .page-number-btn:focus {
+  border-color: var(--border-strong);
+  background: var(--surface-content);
+  outline: none;
+}
+
+.pdf-outline-toggle,
+.pdf-search-toggle {
+  color: var(--text-secondary);
+}
+
+.pdf-outline-toggle:hover,
+.pdf-search-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.pdf-outline-toggle.active,
+.pdf-search-toggle.active {
+  background: var(--blue-tint-8);
+  color: var(--blue-material);
+}
+
+.pdf-viewer-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+.pdf-outline-sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-input);
+  border-right: 1px solid var(--border-default);
+  overflow: hidden;
+}
+
+.pdf-outline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-body);
+  border-bottom: 1px solid var(--border-default);
+  flex-shrink: 0;
+}
+
+.pdf-outline-header button {
+  padding: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.pdf-outline-header button:hover {
+  background: var(--surface-track);
+}
+
+/* 嵌套各级共用的基础列表样式；滚动/留白只归根列表，避免每层子树多出空隙 */
+.pdf-outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pdf-outline-list-root {
+  padding: 6px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.pdf-outline-item {
+  margin: 0;
+  padding: 0;
+}
+
+/* 左侧 padding 由 OutlineNode 行内样式按 8 + level * 14 计算，这里只留右侧 */
+.pdf-outline-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 12px;
+  height: 28px;
+  box-sizing: border-box;
+}
+
+.pdf-outline-row:hover {
+  background: var(--surface-hover-3);
+}
+
+/* 展开箭头不再复用 .icon-btn（其 min-width/min-height: 32px 会撑破列宽，
+   导致有/无子项的同级行起始位置错位），按钮与占位严格同宽 */
+.pdf-outline-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  margin: 0;
+  min-width: 20px;
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.pdf-outline-expand .icon {
+  transition: transform 0.15s ease;
+}
+
+.pdf-outline-expand.expanded .icon {
+  transform: rotate(90deg);
+}
+
+.pdf-outline-expand-placeholder {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.pdf-outline-expand:hover {
+  background: var(--surface-track);
+}
+
+.pdf-outline-title {
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-body);
+  cursor: pointer;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdf-outline-row-top > .pdf-outline-title {
+  font-weight: 600;
+  color: var(--text-dark-strong);
+}
+
+.pdf-outline-title:hover {
+  color: var(--text-primary);
+}
+
+.pdf-search-bar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--surface-content);
+  border: 1px solid var(--border-popup);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(var(--ink-rgb), 0.12);
+  z-index: 100;
+}
+
+.pdf-search-bar .icon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.pdf-search-input {
+  width: 160px;
+  border: none;
+  outline: none;
+  font-size: 0.85rem;
+  color: var(--text-body);
+  background: transparent;
+}
+
+.pdf-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.pdf-search-count {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  min-width: 60px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pdf-search-bar button {
+  padding: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.pdf-search-bar button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.pdf-search-bar button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pdf-canvas-container {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  padding: 24px;
+  background: var(--surface-hover-4);
+  min-width: 0;
+}
+
+/* 占位提示用子元素 margin:auto 居中而非容器 align/justify-content：flex
+   居中在内容溢出时滚动范围畸形（上/左部分不可达，WKWebView 下拖拽 pan
+   会被钳回原位）；margin:auto 在内容更大时退化为 0，滚动范围正常，内容
+   更小时依然居中。页面包裏的 margin 由下方 .continuous 专属规则控制。 */
+.pdf-canvas-container > .pdf-placeholder {
+  margin: auto;
+}
+
+/* 垂直滚动条由右侧 PageRail 滑轨替代（仅隐藏垂直，保留水平滚动条用于
+   放大后的横向平移）。Chromium 支持 :vertical 伪类；WKWebView 对
+   :vertical 支持不稳定，叠加 width: 0 兜底——width 只控制垂直滚动条
+   厚度，水平滚动条厚度由 height 控制，不受影响。 */
+.pdf-canvas-container::-webkit-scrollbar {
+  width: 0;
+}
+
+.pdf-canvas-container::-webkit-scrollbar:vertical {
+  display: none;
+}
+
+/* 跳页面板确认后的大数字闪卡：中央缩放淡入后淡出，pointer-events 不拦截。 */
+.pdf-page-flash {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  font-size: 120px;
+  font-weight: 800;
+  color: rgba(var(--ink-rgb), 0.85);
+  text-shadow:
+    0 4px 24px rgba(255, 255, 255, 0.9),
+    0 10px 40px rgba(var(--ink-rgb), 0.25);
+  z-index: 110;
+  pointer-events: none;
+  opacity: 0;
+  font-variant-numeric: tabular-nums;
+  animation: pdfPageFlashIn 0.5s ease forwards;
+}
+
+@keyframes pdfPageFlashIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+}
+
+.pdf-canvas-container.continuous {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 24px 0;
+}
+
+.pdf-canvas-container.continuous .pdf-page-wrapper {
+  margin: 0 auto 24px;
+  flex-shrink: 0;
+}
+
+.pdf-canvas-container.continuous .pdf-page-wrapper:last-child {
+  margin-bottom: 0;
+}
+
+/* Space 按住进入临时 pan 态：grab 光标提示可拖动，拖动中 grabbing 并禁止
+   文本选择。需 !important 覆盖 PdfPage 链接悬停 overlay 的 inline cursor。 */
+.pdf-canvas-container.pan-ready,
+.pdf-canvas-container.pan-ready * {
+  cursor: grab !important;
+}
+
+.pdf-canvas-container.panning,
+.pdf-canvas-container.panning * {
+  cursor: grabbing !important;
+}
+
+.pdf-canvas-container.panning {
+  user-select: none;
+}
+
+.pdf-canvas-container canvas {
+  display: block;
+  background: white;
+}
+
+.pdf-placeholder {
+  color: var(--text-tertiary);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.pdf-viewer-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  color: var(--danger);
+  text-align: center;
+}

@@ -1,0 +1,391 @@
+/* SetupWizard — 首次启动三步配置向导
+   配色沿用应用现有的浅色主题（SettingsModal / CustomInterpretModal）。 */
+
+.wizard-content {
+  width: 720px;
+  max-width: 94vw;
+  max-height: 92vh;
+  overflow-y: auto;
+  position: relative;
+  padding: 32px;
+}
+
+.wizard-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.wizard-close:hover {
+  background: var(--surface-page);
+  color: var(--text-primary);
+}
+
+.wizard-content h3 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 0 40px 6px 0;
+  color: var(--text-primary);
+}
+
+.wizard-content .modal-hint {
+  font-size: 0.95rem;
+}
+
+/* 步骤指示器 */
+.wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  margin: 24px 0 26px;
+  padding: 0;
+}
+.wizard-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+.wizard-steps li:not(:last-child)::after {
+  content: "";
+  width: 36px;
+  height: 1px;
+  background: var(--surface-active);
+  margin-left: 10px;
+}
+.wizard-steps li.active,
+.wizard-steps li.done {
+  color: var(--text-primary);
+}
+.wizard-step-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-content);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.wizard-steps li.active .wizard-step-dot {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--blue-tint-5);
+}
+.wizard-steps li.done .wizard-step-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.wizard-body {
+  min-height: 320px;
+}
+.wizard-step {
+  display: flex;
+  flex-direction: column;
+}
+.wizard-lead {
+  font-size: 1rem;
+  color: var(--text-body);
+  margin: 0 0 18px;
+  line-height: 1.6;
+}
+
+/* 平台卡片网格 */
+.wizard-platforms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.wizard-platform {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  text-align: left;
+  background: var(--surface-content);
+  border: 1px solid var(--border-popup);
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+.wizard-platform:hover {
+  border-color: var(--accent-soft-border);
+  background: var(--blue-tint-4);
+}
+.wizard-platform.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+  background: var(--blue-tint-3);
+}
+.wizard-platform-name {
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.wizard-configured {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--success);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  border-radius: 999px;
+  vertical-align: middle;
+}
+.wizard-platform-blurb {
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+  line-height: 1.55;
+}
+.wizard-platform-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.wizard-tag {
+  position: absolute;
+  top: -9px;
+  left: 14px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 10px;
+  color: var(--text-on-accent);
+}
+.wizard-tag.recommended {
+  background: var(--accent);
+}
+.wizard-tag.free {
+  background: var(--warning-deep);
+}
+.wizard-tag.card {
+  background: var(--surface-disabled);
+}
+
+/* 密钥输入 */
+.wizard-getkey {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.95rem;
+  color: var(--accent);
+  text-decoration: none;
+  margin-bottom: 12px;
+}
+.wizard-getkey:hover {
+  text-decoration: underline;
+}
+.wizard-input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--text-primary);
+  box-sizing: border-box;
+}
+.wizard-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+.wizard-hint {
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+  margin: 10px 0 0;
+  line-height: 1.5;
+}
+.wizard-hint-keep {
+  color: var(--success);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 10px 0 0;
+}
+
+/* 高级设置折叠 */
+.wizard-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 22px;
+  padding: 6px 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+.wizard-advanced-toggle svg {
+  transition: transform 0.15s ease;
+}
+.wizard-advanced-toggle svg.rot {
+  transform: rotate(180deg);
+}
+.wizard-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+.wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-body);
+}
+.wizard-field select,
+.wizard-field input {
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  font-family: inherit;
+  background: var(--surface-content);
+}
+.wizard-field select:focus,
+.wizard-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+.wizard-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-body);
+}
+
+/* 测试连接 */
+.wizard-test-btn {
+  align-self: flex-start;
+}
+.wizard-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.wizard-result.ok {
+  background: var(--success-bg-2);
+  color: var(--success-3);
+  border: 1px solid var(--success-border-2);
+}
+.wizard-result.ok svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.wizard-result.err {
+  flex-direction: column;
+  background: var(--danger-bg);
+  color: var(--danger-2);
+  border: 1px solid var(--danger-border);
+}
+.wizard-result.err strong {
+  font-weight: 600;
+}
+.wizard-result.err span {
+  color: var(--danger-deep);
+}
+.wizard-result-hint {
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+  margin-top: 12px;
+}
+
+/* 底部导航 */
+.wizard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-faint);
+}
+.wizard-link {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--accent);
+  padding: 6px 0;
+}
+.wizard-link:hover {
+  text-decoration: underline;
+}
+.wizard-nav {
+  display: flex;
+  gap: 10px;
+}
+.wizard-nav button {
+  padding: 10px 22px;
+  background: var(--surface-page);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  transition: background 0.15s ease;
+}
+.wizard-nav button:hover:not(:disabled) {
+  background: var(--surface-hover-2);
+}
+.wizard-nav button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+.wizard-nav button.primary:hover:not(:disabled) {
+  background: var(--accent-deep);
+}
+.wizard-nav button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

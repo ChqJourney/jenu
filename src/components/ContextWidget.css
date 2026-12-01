@@ -1,0 +1,274 @@
+/* Context Widget - shows context window usage as a progress bar with percentage */
+
+.context-widget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--border-default);
+  font-size: 0.7rem;
+  flex-shrink: 0;
+}
+
+.context-widget-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--surface-track);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 40px;
+}
+
+.context-widget-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition:
+    width 0.3s ease,
+    background-color 0.3s ease;
+}
+
+/* Default / low usage: subtle blue matching app accent */
+.context-widget-green .context-widget-fill {
+  background: var(--accent);
+}
+
+.context-widget-yellow .context-widget-fill {
+  background: var(--warning);
+}
+
+.context-widget-orange .context-widget-fill {
+  background: var(--warning-strong);
+}
+
+.context-widget-red .context-widget-fill {
+  background: var(--danger);
+}
+
+.context-widget-label {
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only color the label when usage is notable */
+.context-widget-yellow .context-widget-label {
+  color: var(--warning);
+}
+
+.context-widget-orange .context-widget-label {
+  color: var(--warning-strong);
+}
+
+.context-widget-red .context-widget-label {
+  color: var(--danger);
+}
+
+.context-widget-new-session {
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.65rem;
+  cursor: pointer;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.context-widget-new-session:hover {
+  opacity: 1;
+}
+
+/* Thinking indicator */
+
+.thinking-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  color: var(--text-quiet);
+  cursor: pointer;
+  user-select: none;
+}
+
+.thinking-indicator-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+
+.thinking-indicator-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border-popup);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: thinking-spin 0.8s linear infinite;
+}
+
+.thinking-indicator.done .thinking-indicator-icon {
+  animation: none;
+}
+
+@keyframes thinking-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.thinking-indicator-details {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--surface-sunken);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+/* Error banner */
+
+.error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-top: 8px;
+  background: rgba(var(--danger-rgb), 0.08);
+  border: 1px solid rgba(var(--danger-rgb), 0.2);
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.error-banner-icon {
+  color: var(--danger);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.error-banner-content {
+  flex: 1;
+  color: var(--text-content);
+}
+
+.error-banner-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.error-banner-action {
+  background: none;
+  border: 1px solid rgba(var(--danger-rgb), 0.3);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  color: var(--danger);
+}
+
+.error-banner-action:hover {
+  background: rgba(var(--danger-rgb), 0.08);
+}
+
+/* Token usage display */
+
+.token-usage {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
+
+.token-usage-item {
+  white-space: nowrap;
+}
+
+/* Tool calls indicator */
+
+.tool-calls-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  color: var(--text-quiet);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  margin-bottom: 6px;
+}
+
+.tool-calls-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tool-calls-icon {
+  display: inline-block;
+}
+
+.tool-calls-expand-hint {
+  margin-left: 4px;
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+
+.tool-calls-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-call-item,
+.tool-call-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-call-name {
+  font-weight: 500;
+  color: var(--text-content);
+}
+
+.tool-call-summary {
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-calls-indicator.running .tool-calls-summary {
+  color: var(--text-content);
+}
+
+.tool-calls-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border-popup);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: thinking-spin 0.8s linear infinite;
+}
+
+.tool-calls-running-hint {
+  font-size: 0.7rem;
+  opacity: 0.7;
+}

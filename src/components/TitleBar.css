@@ -1,0 +1,237 @@
+/* ═════════════════════════════════════════════════════
+   TitleBar — 与 tab 栏同底色的暖纸壳层（--surface-panel），
+   无渐变、无磨砂、无硬分隔，与 tab 栏合并为一条壳层色带。
+   Height 44px — sits slightly above the 40px tab header
+   for a correct "window top / tabs below" hierarchy.
+   ═════════════════════════════════════════════════════ */
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 44px;
+  padding: 0 8px 0 14px;
+
+  background: var(--surface-panel);
+
+  flex-shrink: 0;
+  position: relative;
+  z-index: 101;
+  user-select: none;
+}
+
+/* ── Brand ──────────────────────────────────────── */
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-right: 4px;
+  cursor: default;
+}
+
+.titlebar-logo-img {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(var(--ink-rgb), 0.14));
+}
+
+.titlebar-brand-name {
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  color: var(--text-slate-800); /* slate-800 */
+  white-space: nowrap;
+}
+
+/* ── Divider (thin vertical rule) ───────────────── */
+.titlebar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(var(--ink-rgb), 0.16);
+  margin: 0 10px;
+  flex-shrink: 0;
+  border-radius: 1px;
+}
+
+/* ── Center zone ────────────────────────────────── */
+.titlebar-center {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Override recent-files trigger to fit titlebar context */
+.titlebar-center .recent-files-trigger {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 81%;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 7px;
+  color: var(--text-slate-500); /* slate-500 */
+}
+
+.titlebar-center .recent-files-trigger:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  border-color: transparent;
+  color: var(--text-slate-700);
+}
+
+.titlebar-center .recent-files-trigger.open {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+/* Count badge inside titlebar */
+.titlebar-center .recent-files-count {
+  background: rgba(var(--ink-rgb), 0.1);
+  color: var(--text-slate-600);
+  font-size: 67%;
+}
+
+.titlebar-center .recent-files-trigger.open .recent-files-count {
+  background: var(--accent-soft-border);
+  color: var(--accent-hover);
+}
+
+/* ── Spacer / drag region ───────────────────────── */
+.titlebar-spacer {
+  flex: 1;
+  height: 100%;
+  min-width: 28px;
+}
+
+/* ── Right actions ───────────────────────────────── */
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: 5px;
+}
+
+/* Open PDF — tinted primary (harmonizes with ghost settings) */
+.titlebar-open-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08); /* tinted */
+  border: 1px solid rgba(var(--accent-rgb), 0.16); /* hairline accent */
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.titlebar-open-btn:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.3);
+  color: var(--accent-hover);
+}
+
+.titlebar-open-btn:active:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.34);
+  transform: translateY(0.5px);
+}
+
+.titlebar-open-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: rgba(var(--accent-rgb), 0.05);
+  border-color: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent-soft-border);
+}
+
+/* Settings — ghost icon button (neutral, pairs with tinted open) */
+.titlebar-settings-btn,
+.titlebar-shortcuts-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px; /* exact match with open-btn height */
+  background: transparent;
+  color: var(--text-slate-500); /* slate-500 */
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.titlebar-settings-btn:hover,
+.titlebar-shortcuts-btn:hover {
+  background: rgba(var(--ink-rgb), 0.08);
+  color: var(--text-slate-700);
+}
+
+.titlebar-settings-btn:active,
+.titlebar-shortcuts-btn:active {
+  background: rgba(var(--ink-rgb), 0.14);
+}
+
+/* ── Divider before window controls ─────────────── */
+.titlebar-wc-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(var(--ink-rgb), 0.16);
+  margin: 0 8px 0 6px;
+  flex-shrink: 0;
+  border-radius: 1px;
+}
+
+/* ── Window Controls ─────────────────────────────── */
+.titlebar-wc {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.wc-btn {
+  width: 34px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  color: var(--text-slate-500); /* slate-500 */
+  cursor: pointer;
+  transition:
+    background 0.13s ease,
+    color 0.13s ease;
+}
+
+.wc-btn:hover {
+  background: rgba(var(--ink-rgb), 0.08);
+  color: var(--text-slate-800);
+}
+
+.wc-btn:active {
+  background: rgba(var(--ink-rgb), 0.14);
+}
+
+/* Close button hover — system red */
+.wc-btn.wc-close:hover {
+  background: var(--danger-600); /* red-600 */
+  color: var(--text-on-accent);
+}
