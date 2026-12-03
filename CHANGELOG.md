@@ -8,8 +8,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 Markdown（`.md` / `.markdown`）与 DOCX（`.docx`）只读支持：目录、全文搜索、文字缩放、原生选区、翻译 / 解读 / 批注 / 暂存、会话持久化、混合格式分屏与最近阅读位置恢复。
+- 新增统一文档位置模型与 Flow 块级引用，支持 PDF 页坐标和 Markdown / DOCX 起止块偏移；已验证引用可跨格式精确跳回原文。
+- Agent Tools 升级为 `list_open_documents` / `read_document` / `search_in_document`，支持 PDF / Markdown / DOCX 混合检索；Markdown 本地图片和 DOCX 压缩包增加安全限制。
+
 ### Fixed
 
+- 分离 Markdown / DOCX 的阅读位置与跳转目标高亮：普通滚动不再显示土黄色块，目录、搜索和引用跳转的目标高亮会自动淡出。
+- 正确解析 Markdown 顶部 YAML Front Matter，作为默认折叠的文档元数据展示，不再混入正文、目录、搜索或 Agent 索引。
+- 修复 Markdown 文档内联 `<svg>` 不渲染的问题，经白名单清理后显示安全 SVG，同时移除脚本和事件属性。
 - 修复应用图标四周残留不透明白底的问题，重新生成带透明通道的桌面端与 Android 图标。
 
 ## [0.1.0] - 2026-12-01

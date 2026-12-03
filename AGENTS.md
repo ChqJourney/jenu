@@ -4,7 +4,7 @@
 
 ## 1. 项目概述
 
-**解牛 · Jenu**（包名 `jenu`）是一款桌面端 AI 专业文档理解助手，目标是降低复杂内容的理解门槛。品牌理念是沿着文档内在结构拆解难点，让读者在整体、细节与原文证据之间顺滑切换，做到“复杂文档，游刃有余”。当前版本支持本地 PDF，以 IEC / ISO / EN / GB / UL / ASTM / IEEE 等技术标准解读为首个落地场景；Markdown、DOCX、XLSX、PPTX 等格式属于后续扩展方向，尚未实现。
+**解牛 · Jenu**（包名 `jenu`）是一款桌面端 AI 专业文档理解助手，目标是降低复杂内容的理解门槛。品牌理念是沿着文档内在结构拆解难点，让读者在整体、细节与原文证据之间顺滑切换，做到“复杂文档，游刃有余”。当前版本支持本地 PDF、Markdown（`.md` / `.markdown`）与 DOCX（`.docx`），以 IEC / ISO / EN / GB / UL / ASTM / IEEE 等技术标准解读为首个落地场景；XLSX、PPTX 等格式属于后续扩展方向，尚未实现。
 
 当前处于**「超轻量版」**，核心闭环为：
 
@@ -19,7 +19,8 @@
 - 首次启动配置向导（SetupWizard）：选平台 → 填 Key → 测试连接，全部平台未配置 Key 时才自动弹出，设置里可重跑。
 - 多 PDF Tab 同时打开（数量不设固定上限，由内存预算调度休眠，见下），单视图下存活 tab 的 PdfViewer **常驻挂载（keep-alive）**：切 tab 仅切换 `display:none`，canvas 位图 / 滚动位置 / 页码 / 工具栏状态全部保留，切换瞬时完成；隐藏 viewer 通过 `isActive` prop 冻结 IO 可见性上报与滚动页码同步，激活时带回的同页 `pendingGotoPage` 由 useTabRestore 直接清除不跳转（若同时携带 `pendingGotoPdfY`，属于引用精确跳转，同页也执行）。**Tab 休眠（hibernation）**：打开新 tab 时若预测超预算（字节预算 = Σ存活文件大小×2 + 存活 viewer 数×52MB（canvas 位图估算，`BITMAP_BYTES_PER_ALIVE_VIEWER`），macOS 400MB / Windows 800MB；或存活 viewer 数 > 15，`services/memoryBudget.ts`），自动休眠最久未激活的隐藏 tab——卸载其 viewer、释放 `pdfCacheRef` 字节缓存，tab 外壳与状态记录（pageNum / scale / scrollTop / fileSize / lastActivatedAt）保留；active / 分屏 secondary / 5 分钟内激活过 / 有流式会话 / 共享路径的 tab 受保护，候选耗尽仍超预算则放行。唤醒透明：激活休眠 tab 时同拍复位 `hibernated` + `pendingGotoPage`，viewer 重新挂载走现有冷启动恢复路径（useTabRestore），唤醒同样会按预算顶替休眠他人；另有纯防御性硬上限 100 个 tab。支持左右并排对照两份 PDF。进入并排的入口：鼠标拖拽非激活 tab 到阅读区（带 drop-zone 遮罩，释放在阅读区外等于取消）、tab 栏「并排对照」按钮、最近文件面板的并排按钮、面板内 Alt+Enter（目标 tab 休眠时先经 `wakeTab` 唤醒）。首次同时打开 ≥2 个 PDF 时显示一次性并排对照引导气泡（`.split-coachmark`，点「知道了」或 12 秒超时后写入 localStorage 不再复现；气泡本身 `pointer-events:none` 不遮挡操作）。进入并排时两个屏自动 fit-to-width 一次（`autoFitToWidth`，在挂载恢复完成后执行，页码不变）。并排时两个 PDF 的暂存片段与解读记录合并显示在右侧面板，双屏均可选中文本暂存 / 解读（选区消费跟随产生选区的屏），可跨 PDF 勾选片段一起自定义解读。
 - PDF 本地渲染、文本选区、缩放、页码跳转、连续滚动阅读模式。
-- 拖拽 PDF 文件到窗口内直接打开（Tauri 系统级文件拖放，`hooks/useFileDrop.ts` 监听 `onDragDropEvent`，全窗口遮罩提示，非 PDF 静默忽略；复用 `openPdfByPath` 打开链路）。遮罩带看门狗：`enter`/`over` 事件喂定时器，事件流停顿 1.5s 或窗口 blur 时强制隐藏（慢网盘下原生 leave/drop 可能延迟或丢失）。打开链路为单遍读取：`addTab` 先 `read_pdf_bytes`（后端同遍算 SHA-256 预热 hash 缓存），随后 `get_pdf_hash` 仅 metadata 校验即命中，字节直接写入 App 级 `pdfCacheRef` 供 viewer 渲染——局域网文件从两遍网络传输降为一遍；路径去重优先于一切 I/O（重复拖入已打开文件零读盘）；在飞期间 `tabs.openingPaths` 驱动底部「正在打开」toast，失败经 `showMessage` 弹窗提示不再静默。注意：开启系统拖放后 WebView2 会接管页面内全部 HTML5 拖放事件，tab→分屏的拖拽因此是鼠标拖拽实现（mousedown + 阈值 + 全局 mousemove/mouseup，App.tsx 内局部实现），不是 HTML5 DnD。
+- Markdown / DOCX 只读阅读：`DocumentViewer.tsx` 按格式分发，PDF 继续走 `PdfViewer`；MD / DOCX 共用 `FlowDocumentFrame` 的目录、全文搜索、字体缩放、原生 DOM 选区与块级导航。`services/documents.ts` 的 `DocumentLocation` 区分 PDF 页坐标与 Flow 起止块偏移，暂存、批注、会话证据和最近文件均按位置持久化，不为流式文档伪造页码。Markdown 支持 GFM / KaTeX / 安全内联 SVG / 受控本地图片 / YAML Front Matter（顶部默认折叠元数据，不进正文索引）；DOCX 经 `docx-preview` 懒加载渲染，支持标题、自动编号、表格、图片与脚注基本展示，不支持编辑、宏、OLE、完整修订管理或 Word 一致分页。
+- 拖拽 PDF / Markdown / DOCX 文件到窗口内直接打开（Tauri 系统级文件拖放，`hooks/useFileDrop.ts` 监听 `onDragDropEvent`，全窗口遮罩提示，不支持的格式静默忽略；复用 `openPdfByPath` 打开链路）。遮罩带看门狗：`enter`/`over` 事件喂定时器，事件流停顿 1.5s 或窗口 blur 时强制隐藏（慢网盘下原生 leave/drop 可能延迟或丢失）。打开链路为单遍读取：`addTab` 先 `read_pdf_bytes`（后端同遍算 SHA-256 预热 hash 缓存），随后 `get_pdf_hash` 仅 metadata 校验即命中，字节直接写入 App 级 `pdfCacheRef` 供 viewer 渲染——局域网文件从两遍网络传输降为一遍；路径去重优先于一切 I/O（重复拖入已打开文件零读盘）；在飞期间 `tabs.openingPaths` 驱动底部「正在打开」toast，失败经 `showMessage` 弹窗提示不再静默。注意：开启系统拖放后 WebView2 会接管页面内全部 HTML5 拖放事件，tab→分屏的拖拽因此是鼠标拖拽实现（mousedown + 阈值 + 全局 mousemove/mouseup，App.tsx 内局部实现），不是 HTML5 DnD。
 - 右侧页码滑轨（PageRail）：替代原生垂直滚动条（CSS 隐藏，水平滚动条保留），拖动 / 悬停时显示页码 tooltip；拖动直接驱动连续滚动的 scrollTop。
 - Cmd/Ctrl+G 跳页面板（PageJumpPanel）：手动输入页码回车跳转，跳转时阅读区中央闪现大数字页码闪卡（600ms 定时清除）；工具栏页码显示为按钮，点击同样打开跳页面板。
 - 全文搜索（Ctrl / Cmd + F，支持跨 text item 短语匹配，结果逐页高亮、Enter / Shift+Enter 前后跳转，跳转精确滚动到匹配所在行——goToPage 携带匹配 pdfY，目标已在视口内则不滚动）。
@@ -28,7 +29,7 @@
 - 翻译生成可拖动 / 隐藏 / 删除的浮层批注。
 - 解读生成蓝色标记（生成中带呼吸态），点击标记打开 InterpretPopup 内联展示解读结果（流式/错误态、原文折叠、查看解读/重新解读/删除）；发起解读 / 自定义解读发送 / 重新解读后右侧面板直接进入新会话 chatbox 观看流式输出（`expandSessionRequest`，与自由提问一致）；右侧面板展示可点击跳转的解读记录（页码+类型徽章+LLM 一句话摘要，支持「当前文档/所有已打开 Tab/全部文档」范围下拉、排序下拉（最近活动/创建时间/按页码，按页码仅当前文档范围可选，选择持久化到 settings）与面板内删除会话），支持多轮追问。
 - 自定义解读：把多个暂存片段一次性发给 LLM。暂存区按钮常驻显示片段数量并直达弹窗；解读要求弹窗内置可勾选片段清单（默认全选）与解读方式预设下拉（选中即把预定义 prompt 填入输入框，可继续编辑，手动编辑后回到「自由提问」，模板文案在 locales 的 `customInterpret.presets.*` 段），仅能通过「取消」/「发送」关闭；暂存不落盘为有意设计。
-- 无选区自由提问：解读记录 tab 列表态底部常驻提问输入框（Enter 发送，无打开 PDF 时禁用），创建 `action: "custom"` + 空 `sources` 的会话并直接切入 chatbox 流式输出；会话经 `anchorFileHash`/`anchorFileName`（创建时 focused tab 快照）锚定到当前文档——归属过滤（`sessionBelongsToHashes`）、sessionIds 持久化反查、列表「提问」徽章与来源行回退都认锚点；Agent Tools 门控天然放行（action 为 custom）。system prompt 走专用模板（`llm.askWithToolsPrompt` / `llm.askNoToolsPrompt`，按 toolsEnabled 分流）：开启时引导模型主动 `list_open_pdfs` / `search_in_pdf` 查证当前文档，关闭时声明无法访问文档并引导用户开启；tools 关闭时提问框下方还有一行 UI 提示（`chat.askToolsHint`）。
+- 无选区自由提问：解读记录 tab 列表态底部常驻提问输入框（Enter 发送，无打开 PDF 时禁用），创建 `action: "custom"` + 空 `sources` 的会话并直接切入 chatbox 流式输出；会话经 `anchorFileHash`/`anchorFileName`（创建时 focused tab 快照）锚定到当前文档——归属过滤（`sessionBelongsToHashes`）、sessionIds 持久化反查、列表「提问」徽章与来源行回退都认锚点；Agent Tools 门控天然放行（action 为 custom）。system prompt 走专用模板（`llm.askWithToolsPrompt` / `llm.askNoToolsPrompt`，按 toolsEnabled 分流）：开启时引导模型主动 `list_open_documents` / `search_in_document` 查证当前文档，关闭时声明无法访问文档并引导用户开启；tools 关闭时提问框下方还有一行 UI 提示（`chat.askToolsHint`）。
 - 提问 / 追问图片附件：仅当前平台模型 `modelSupportsVision()` 为 true 时提问框（AskInput）与追问框（FollowUpInput）显示图片入口（`visionCapable` prop，App 层计算）；支持系统对话框选择（png/jpg/jpeg/webp/gif/bmp，经 `read_user_image` 读字节）与剪贴板粘贴截图，最多 3 张，缩略图可单张删除，允许只发图（空文本用 `chat.askImageOnly` 兜底 prompt）。图片统一 canvas 转码 JPEG（铺白底、最长边 2048、quality 0.85，与截图工具参数一致），经 `save_session_image` 落盘 sessions 目录，user 消息持久化 `images` 文件名引用；发送时 `buildApiMessages` 的 userImageSpots 异步读盘把 content 改写为 parts（`hydrateUserImages`，图片只能出现在 user 消息），追问/重载同样回放；chatbox 中 user 消息渲染缩略图组（MessageImages，点击打开大图预览，支持 Escape / 点击遮罩 / 关闭按钮退出），分享导出以 `share.imagesLine` 占位行标注数量。
 - 批注和解读记录按 PDF 文件 SHA-256 hash 持久化到本地 AppData。
 - 打印（工具栏按钮 / Ctrl/Cmd+P）：弹窗可选页码范围（全部 / 当前页 / 自定义范围）与上纸内容（翻译批注、批注，均可独立勾选，默认都开）；生成带批注贴图的新 PDF（优先矢量直绘保留原页面，pdf-lib 解析失败、源文件加密（pdf-lib 无解密能力，重存会带出密文与 /Encrypt 尾条款）或内容对象丢失时自动降级为 pdfjs 整页栅格化，保证任何能打开的 PDF 都能正确打印；批注按屏幕浮层样式与位置 canvas 光栅化贴入，含用户拖动过的位置），用平台指定阅读器打开打印（macOS 预览 / Windows Edge，刻意不走系统默认 PDF 关联——若默认阅读器是本应用自身会回环成新 tab），也可导出带批注的 PDF 文件。
@@ -38,7 +39,7 @@
 - 最近文件下拉面板：置顶常用标准、按文件名/路径搜索、显示目录/相对时间/上次读到的页码、失效文件置灰、单条移除与两段式清空、从列表直接在分屏打开对照（快捷键 Ctrl/Cmd+Shift+O 开合面板）。
 - 鼠标悬停英文单词显示本地 ECDICT 词典翻译（设置中可开关，首次启用需下载离线词典）。
 - 条款链接悬停预览（画中画）：默认关闭，设置「功能设置」页开启。悬停在 PDF 自带的文档内链接（条款号引用，带内部 dest）上 2 秒弹出小窗，复用 viewer 的 PDF 代理渲染目标页并自动滚动到 dest 位置（XYZ 取完整 X/Y、FitH 取 Y，其余形态退化页首）；小窗 portal 到 body，可拖动（复用 useDrag）、右下角调大小（拖动中 canvas CSS 拉伸、松手按新宽度重渲）、内容区原生滚动、内容可缩放（头部 ± 按钮或 Ctrl/Cmd+滚轮，0.5x–3x 步进 1.2、接近 1 时吸附回 1，缩放按内容比例锚定滚动位置；zoom=1 时 canvas CSS width:100% 跟随窗口拉伸，放大后按视口像素定宽走内容区滚动）、左键拖拽平移内容（复用 usePanScroll 常开，仅溢出时启动，grab/grabbing 手型）；右上角图钉固化后不随鼠标移出关闭，可多个并存（上限 10 个），未固化预览同时只保留一个、鼠标离开 400ms 宽限后自动关闭；同目标（页码+destX/destY）去重，外部 url 链接不参与；悬停链接时抑制悬停查词 tooltip。状态管理在 `hooks/useLinkPreviews.ts`，窗口组件 `components/LinkPreviewPopup.tsx`，PdfPage 仅上报悬停目标（`onLinkHover`），PdfViewer 按 `settings.linkPreviewEnabled` 门控上报并在开关关闭时清空已弹出窗口。
-- 解读 / 自定义解读 / 追问时启用 **Agent Tools**：LLM 可通过 Function Calling 查阅当前打开的 PDF 原文（`list_open_pdfs`、`read_pdf_page`、`search_in_pdf`），辅助验证条款引用与跨页内容；视觉模型额外提供 `screenshot_pdf_page` 页面截图工具（整页或归一化区域，图像作为合成 user 消息发给模型，见 6.5）。另有独立开关的联网工具 `web_search` / `web_fetch`（DeepSeek Search/Fetch API，按次计费，复用 DeepSeek 平台钥匙串 Key，与当前聊天平台无关；设置「功能设置」页开关，默认关闭）。
+- 解读 / 自定义解读 / 追问时启用 **Agent Tools**：LLM 可通过 Function Calling 查阅当前打开的 PDF / Markdown / DOCX 原文（`list_open_documents`、`read_document`、`search_in_document`），辅助验证条款引用与跨页 / 跨块内容；旧 PDF 工具执行入口暂时保留兼容，模型 schema 使用通用工具；视觉模型额外提供 `screenshot_pdf_page` 页面截图工具（整页或归一化区域，图像作为合成 user 消息发给模型，见 6.5）。另有独立开关的联网工具 `web_search` / `web_fetch`（DeepSeek Search/Fetch API，按次计费，复用 DeepSeek 平台钥匙串 Key，与当前聊天平台无关；设置「功能设置」页开关，默认关闭）。
 - LLM 配置（Base URL、Model、目标语言等）保存于后端 AppData；API Key 按平台分条目存放于系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service），不再落入 `settings.json`。
 - LLM 请求整体后端代理化（`llm_proxy.rs`）：前端不再直接发起 HTTP 请求，API Key 不进入 webview。
 - 软件自动更新：启动 3 秒后自动检查，设置「关于」页可手动检查；失败仅记日志。发现新版本时弹窗与「关于」页展示该版本更新内容（更新源 latest.json 的 `notes` 字段，发版时由 CHANGELOG.md 提取，`Update.body` 读取）；升级后首次启动弹「本次更新内容」弹窗（WhatsNewModal，内容取自打包进前端的 CHANGELOG.md 对应版本段落——`CHANGELOG.md?raw` 导入 + `utils/changelog.ts` 的 `extractVersionSection` 解析，离线可用），关闭后把当前版本写入 settings 的 `lastSeenVersion` 不再复现，首次安装（空串）不弹；「关于」页有「查看更新日志」入口可随时重看当前版本更新内容。
@@ -61,6 +62,8 @@
 | 前端框架      | React 18 + TypeScript 5.6                                  |
 | 构建工具      | Vite 6                                                     |
 | PDF 渲染      | pdfjs-dist 4.8                                             |
+| Markdown 解析 | unified / remark-parse + react-markdown（gfm / math）      |
+| DOCX 渲染     | docx-preview（动态 import）                                |
 | 打印 PDF 生成 | pdf-lib（批注贴图用 canvas 光栅化，免嵌 CJK 字体）         |
 | UI 图标       | 自定义 `Icon` 组件（SVG 集合）                             |
 | Markdown 渲染 | react-markdown（gfm / math / katex）                       |
@@ -98,6 +101,11 @@ npm install
 │   ├── main.tsx                       # React 入口（ErrorBoundary 顶层包裹）
 │   ├── vite-env.d.ts                  # Vite 类型声明
 │   ├── components/                    # React 组件（每个组件配同名 {Component}.css，由组件文件顶部 import）
+│   │   ├── DocumentViewer.tsx         # 格式无关阅读器入口（PDF 适配 / MD / DOCX 懒加载）
+│   │   ├── FlowDocumentFrame.tsx      # MD / DOCX 共用目录、搜索、选区、字体缩放与块导航
+│   │   ├── MarkdownViewer.tsx         # Markdown 只读渲染与受控本地图片
+│   │   ├── DocxViewer.tsx             # DOCX 只读渲染（docx-preview）
+│   │   ├── FlowAnnotationLayer.tsx    # Flow 批注按块位置重排与浮层复用
 │   │   ├── PdfViewer.tsx              # PDF 渲染协调层、选区、键盘导航
 │   │   ├── PdfPage.tsx                # 单页渲染（canvas / textLayer / 悬停取词）
 │   │   ├── PageRail.tsx               # 右侧页码滑轨（替代垂直滚动条，拖动/悬停显示页码）
@@ -168,6 +176,10 @@ npm install
 │   │   └── path.ts                    # 路径工具（basename/dirname/中间省略）
 │   ├── services/                      # 业务逻辑与 Tauri 命令封装
 │   │   ├── annotations.ts             # Annotation 类型（含 "comment"）+ CRUD + 持久化调用
+│   │   ├── documents.ts               # DocumentFormat / DocumentLocation / 文档块 / 位置显示与校验
+│   │   ├── flowDocument.ts            # Flow DOM Range ↔ 块位置、搜索与块跳转
+│   │   ├── markdownDocument.ts        # Markdown mdast 块模型、目录与 UTF-8 解码
+│   │   ├── docxDocument.ts            # DOCX 解析、安全清理与块模型（工具与阅读器共用）
 │   │   ├── backup.ts                  # 完整持久化数据 ZIP 备份 / 恢复的对话框与命令封装
 │   │   ├── citations.ts               # SourceEvidence / CitationRef、引用校验与导航类型
 │   │   ├── pdfReferences.ts           # 条款/Table/Figure 标题索引（跨 item 合并、缓存、候选与无文本层降级）
@@ -228,6 +240,7 @@ npm install
 │   ├── gen-sample-link-pdf.mjs        # 生成带内部交叉引用链接的演示 PDF（画中画录制素材）
 │   ├── gen-sample-outline-pdf.mjs     # 生成带大纲（XYZ dest 指向已知行）的测试 PDF
 │   ├── gen-sample-references-pdf.mjs  # 生成条款 / Table / Figure 标题、重复编号与旋转页测试 PDF
+│   ├── gen-sample-documents.mjs       # 生成 Markdown / DOCX 阅读与引用测试 fixtures
 │   ├── bump-version.mjs               # 同步 package.json / Cargo.toml / Cargo.lock / tauri.conf.json 版本号
 │   └── prepare-release.mjs            # 发布前固化 CHANGELOG 版本段落并提取 Release notes
 ├── CHANGELOG.md                       # 版本变更记录（GitHub Release notes 来源）
@@ -338,6 +351,8 @@ cd src-tauri && cargo test
 - `read_session_image(sessionId: string, file: string)`：读回会话图片字节（`file` 仅允许纯文件名，防路径穿越），追问回放图片消息与 chatbox 缩略图用。
 - `read_user_image(filePath: string)`：读取用户经系统对话框选择的图片字节（提问/追问附件用）；扩展名白名单 png/jpg/jpeg/webp/gif/bmp + 20MB 上限（metadata 先查），不走 PDF 授权白名单。
 - `authorize_pdf_path(filePath: string)`：将用户通过对话框选择的 PDF 路径加入后端授权白名单，`read_pdf_bytes` / `get_pdf_hash` 会校验该白名单；要求文件真实存在，白名单与校验两侧均以 canonicalize 后的路径比对（防符号链接 / `..` 别名绕过）。
+- `authorize_document_path` / `read_document_bytes` / `get_document_hash` / `get_document_file_size`：PDF 以外格式的对应通用命令，复用同一授权与 hash 缓存；DOCX 读取前校验 ZIP 条目数、压缩 / 解压大小。PDF 打开链路保留原命令作为兼容薄路径。
+- `read_document_resource(filePath, resourcePath)`：读取 Markdown 相对图片；只允许 Markdown 所在目录内的常见图片，canonicalize 防目录穿越，单资源上限 20MB，拒绝绝对路径与远程资源。
 - `load_settings()` / `save_settings(settings: AppSettings)`：加载 / 保存应用设置（LLM 平台/模型 + 目标语言 + Agent Tools 总开关 + 联网搜索开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion）；`load_settings` 返回前强制 `apiKey=""`，Key 只经系统钥匙串按平台读写。
 - `load_recent_files()` / `save_recent_files(files: RecentFile[])`：加载 / 保存最近打开文件列表（`RecentFile` 含 `pinned` 置顶与 `lastPage` 阅读页码字段，旧数据通过 `#[serde(default)]` 兼容）。
 - `check_files_exist(paths: string[])`：批量检查文件是否仍存在于磁盘，最近文件面板用它置灰已移动/删除的条目。
@@ -471,7 +486,7 @@ runSessionStream（usePersistence.ts）
 ```
 
 - PDF 文档实例为**瞬态**：每个 agent loop 内按需懒建 `PDFDocumentProxy`，loop 结束 `dispose` 销毁；不与 viewer 共享，避免切 tab 时生命周期耦合。
-- 授权边界：白名单由前端 `pdfToolsRegistry.ts` 执行，只保留当前打开 tab 的轻量元数据（`fileHash` / `fileName` / `filePath` / `numPages`），工具只服务登记在册的 hash；`getPdfBytes` 优先复用 App 级 bytes 缓存，未命中时回退 `read_pdf_bytes`。（后端 `StreamParams.authorized_file_hashes` 为保留字段，未启用。）
+- 授权边界：白名单由前端 `pdfToolsRegistry.ts` 执行，只保留当前打开 tab 的轻量元数据（`fileHash` / `fileName` / `filePath` / `format` / `numPages`），工具只服务登记在册的 hash；`getDocumentBytes` 优先复用 App 级 bytes 缓存，未命中时按格式回退 `read_pdf_bytes` / `read_document_bytes`。（后端 `StreamParams.authorized_file_hashes` 为保留字段，未启用。）
 - 工具消息（assistant-tool + tool result）会持久化到会话，追问时原样回放，并携带 `toolCalls` / `toolCallId` / `reasoningContent`；PDF 工具消息另携带 `evidence`，最终回答的 `citations` 只引用这些程序生成的证据或 session.sources，前端校验失败即无效，不能人工确认。
 - 页面截图工具 `screenshot_pdf_page`（仅视觉模型，`modelSupportsVision` 门控，经 `StreamParams.enableVision` 让后端注入 schema）：前端把页面渲染成 JPEG（≤144 DPI、最长边 2048px、铺白底、quality 0.85，支持 0-1 归一化区域裁剪、原点左上），先 `save_session_image` 落盘，tool 消息只持久化 `images` 文件名引用；图片以合成 user 消息（content parts：`llm.toolImageContext` 文本 + base64 data URL）发给模型——各平台视觉 API 都只允许 user 消息带图，且同一批 toolCalls 的全部 tool 响应必须紧跟 assistant 消息（DeepSeek 会校验 adjacency），因此合成图片消息一律插在该批 tool 响应的末尾。合成消息不落盘，追问/重载时由 `buildApiMessages` + `read_session_image` 从引用重建（文件缺失则跳过图片）；同参去重命中只复用文本、不重复注入图片；落盘失败降级为纯文本结果。后端 `ChatMessage.content` 为 untagged enum（string 或 parts 数组），图片 parts 原样透传。
 - 轮次上限：`settings.maxToolRounds`（默认 **20**，见 `settings.ts` 的 `DEFAULT_SETTINGS`；UI 输入范围 **5–200**，失焦与保存时校正边界）。
@@ -538,8 +553,9 @@ runSessionStream（usePersistence.ts）
 
 ### 8.2 E2E 测试
 
-- Playwright 启动 `npm run dev` 作为 webServer，访问 `http://localhost:1420`，共 15 个 spec：
+- Playwright 启动 `npm run dev` 作为 webServer，访问 `http://localhost:1420`，共 16 个 spec：
   - `app.spec.ts`：主布局、顶部最近文件入口、设置 Modal、面板显隐。
+  - `document-formats.spec.ts`：Markdown / DOCX 渲染、搜索、真实 DOM 选区解读、已验证引用块跳转与混合格式分屏；fixtures 由 `gen-sample-documents.mjs` 生成。
   - `pdf-page-jump.spec.ts`：连续滚动模式下页码跳转正确性、Cmd/Ctrl+G 跳页面板（输入回车跳转 + 闪卡）、右侧滑轨拖动跳页，使用 mock 的 Tauri `invoke` 返回 PDF 字节。
   - `pdf-outline-jump.spec.ts`：大纲点击精确跳转到 dest 所在行（fixtures `sample-outline.pdf` 由 `gen-sample-outline-pdf.mjs` 生成，XYZ dest 指向已知行位置，断言 scrollTop = 页首 + pdfY×scale − 留白）。
   - `multi-tab-state.spec.ts`：多 tab 页码/批注隔离、关闭 tab 后状态保持。
@@ -612,7 +628,7 @@ runSessionStream（usePersistence.ts）
 
 ### 10.6 修改 Agent Tools
 
-- 工具 schema 与累积逻辑在后端 `src-tauri/src/llm_proxy.rs`；工具名固定 snake_case（`list_open_pdfs` / `read_pdf_page` / `search_in_pdf` / `screenshot_pdf_page` / `web_search` / `web_fetch`，前三个定义在 `builtin_tools()`，截图工具在 `vision_tools()` 且仅 `enable_vision` 时注入，联网工具在 `web_tools()` 且仅 `enable_web_search` 时注入），新增/修改工具需同步前端 `pdfTools.ts`（web 工具进一步路由到 `webTools.ts`）。
+- 工具 schema 与累积逻辑在后端 `src-tauri/src/llm_proxy.rs`；工具名固定 snake_case（`list_open_documents` / `read_document` / `search_in_document` / `screenshot_pdf_page` / `web_search` / `web_fetch`，前三个通用文档工具定义在 `builtin_tools()`，截图工具在 `vision_tools()` 且仅 `enable_vision` 时注入，联网工具在 `web_tools()` 且仅 `enable_web_search` 时注入；旧 PDF 工具仅保留前端执行兼容），新增/修改工具需同步前端 `pdfTools.ts`（web 工具进一步路由到 `webTools.ts`）。
 - 前端工具实现在 `src/services/pdfTools.ts`（PDF 工具）与 `src/services/webTools.ts`（联网工具，后端命令在 `src-tauri/src/web_tools.rs`）；任何错误都应捕获并转为 result 文本，不得向 loop 抛异常。`read_pdf_page` / `search_in_pdf` 对无文本层返回 `TEXT_LAYER_UNAVAILABLE`，引导视觉截图或 OCR，不得误报为空页或无匹配。
 - 授权与元数据在 `src/services/pdfToolsRegistry.ts`；`App.tsx` 通过 `syncOpenPdfs(tabs, getCachedBytes)` 同步当前打开 tab。修改注册表接口时需同步 `App.tsx` 调用点与 `pdfToolsRegistry.test.ts`。
 - Agent loop 在 `hooks/usePersistence.ts` 的 `runSessionStream`；修改轮次、去重、收尾逻辑时需同步 `usePersistence.test.tsx`。
@@ -651,6 +667,7 @@ cd src-tauri && cargo test
 - `docs/PRD.md`：产品需求、MVP 范围、数据模型。
 - `docs/AGENT_TOOLS_DESIGN.md`：完整目标架构（Tools、Clause 索引、术语表、测试清单、表格多模态读取）。
 - `docs/TAB_HIBERNATION_DESIGN.md`：Tab 休眠设计（取消固定个数上限、双预算线、LRU 候选选择、唤醒恢复路径）。
+- `docs/MD_DOCX_SUPPORT_IMPLEMENTATION_PLAN.md`：Markdown / DOCX 文档核心、Flow 阅读器、通用工具与测试实施计划。
 - `docs/LLM_PLATFORM_COMPATIBILITY.md`：各 LLM 平台 OpenAI 兼容性调研（平台预设参考）。
 - `docs/BACKLOG.md`：未修复工程项与未实施产品建议（整理自已删除的历史评审文档）。
 - `TESTING.md`：详细测试说明与已发现的 bug 修复记录。

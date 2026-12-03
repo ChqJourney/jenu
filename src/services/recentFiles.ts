@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { error } from "./logs";
+import type { DocumentLocation } from "./documents";
 
 /**
  * A recently opened PDF entry. `pinned` entries stay at the top of the
@@ -13,6 +14,7 @@ export interface RecentFile {
   openedAt: number;
   pinned?: boolean;
   lastPage?: number;
+  lastLocation?: DocumentLocation;
 }
 
 export async function loadRecentFiles(): Promise<RecentFile[]> {

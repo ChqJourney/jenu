@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { DragDropEvent } from "@tauri-apps/api/webview";
 import type { Event } from "@tauri-apps/api/event";
 import { getBasename } from "../utils/path";
+import { isSupportedDocumentPath } from "../services/documents";
 import { info } from "../services/logs";
 
 /**
@@ -29,8 +30,6 @@ export interface UseFileDropResult {
   /** 文件正悬停在窗口上（用于显示拖放遮罩）。 */
   isFileDragOver: boolean;
 }
-
-const PDF_EXT = /\.pdf$/i;
 
 /**
  * 遮罩看门狗：慢网盘等场景下原生 leave/drop 事件可能延迟甚至丢失，
@@ -83,8 +82,8 @@ export function useFileDrop({
         hideOverlay();
       } else if (payload.type === "drop") {
         hideOverlay();
-        const pdfPaths = payload.paths.filter((p) => PDF_EXT.test(p));
-        const ignored = payload.paths.length - pdfPaths.length;
+        const documentPaths = payload.paths.filter(isSupportedDocumentPath);
+        const ignored = payload.paths.length - documentPaths.length;
         if (ignored > 0) {
           info(`[useFileDrop] 忽略 ${ignored} 个非 PDF 拖放文件`);
         }
@@ -92,7 +91,7 @@ export function useFileDrop({
         // openPdfByPath 内部已 catch 不会 reject，await 安全；成功才记 recent
         // 的语义与原 .then 链一致。
         void (async () => {
-          for (const path of pdfPaths) {
+          for (const path of documentPaths) {
             if (cancelled) break;
             const tab = await openPdfByPathRef.current(path);
             if (tab) {

@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { StashItem } from "../services/stash";
+import { getStashLocation, StashItem } from "../services/stash";
+import { formatDocumentLocation, locationOrder } from "../services/documents";
 import {
   InterpretationSession,
   SessionImageRef,
@@ -450,18 +451,33 @@ export default function AiChatPanel({
       return session.anchorFileName ?? "";
     }
     return session.sources
-      .map((s) => `${s.source.fileName} p.${s.source.page}`)
+      .map(
+        (s) =>
+          `${s.source.fileName} ${formatDocumentLocation(
+            getStashLocation(s.source)
+          )}`
+      )
       .join(" · ");
   };
 
-  // 页码徽章：来源页去重排序后取前 3 个，如 p.3·7·12
+  // 来源位置徽章：PDF 页码或 Flow 文档顺序，去重排序后取前 3 个。
   const renderSessionPages = (session: InterpretationSession) => {
-    const pages = [...new Set(session.sources.map((s) => s.source.page))].sort(
+    const locations = session.sources.map((s) => getStashLocation(s.source));
+    const orders = [...new Set(locations.map(locationOrder))].sort(
       (a, b) => a - b
     );
-    if (pages.length === 0) return "";
-    const shown = pages.slice(0, 3).join("·");
-    return `p.${shown}${pages.length > 3 ? "…" : ""}`;
+    if (orders.length === 0) return "";
+    const labels = locations
+      .filter(
+        (location, index) =>
+          locations.findIndex(
+            (candidate) => locationOrder(candidate) === locationOrder(location)
+          ) === index
+      )
+      .sort((a, b) => locationOrder(a) - locationOrder(b))
+      .slice(0, 3)
+      .map(formatDocumentLocation);
+    return `${labels.join("·")}${orders.length > 3 ? "…" : ""}`;
   };
 
   return (
@@ -768,7 +784,9 @@ export default function AiChatPanel({
                         <span className="stash-item-source">
                           {t("stash.source", {
                             fileName: stash.source.fileName,
-                            page: stash.source.page,
+                            location: formatDocumentLocation(
+                              getStashLocation(stash.source)
+                            ),
                           })}
                         </span>
                       </div>
@@ -1057,7 +1075,7 @@ function UserMessageContent({
               <span className="ai-chat-source-card-meta">
                 {t("stash.source", {
                   fileName: s.source.fileName,
-                  page: s.source.page,
+                  location: formatDocumentLocation(getStashLocation(s.source)),
                 })}
               </span>
               <span className="ai-chat-source-card-text">

@@ -1,8 +1,8 @@
 {
   "app": {
     "openSettings": "打开设置",
-    "openPdf": "打开 PDF",
-    "openPdfHint": "打开 PDF（Ctrl/Cmd+O）",
+    "openPdf": "打开文档",
+    "openPdfHint": "打开文档（Ctrl/Cmd+O）",
     "exitSplitView": "退出并排视图",
     "exitSplit": "退出并排",
     "enterSplitView": "并排对照",
@@ -35,7 +35,7 @@
     "closePanels": "关闭搜索 / 跳页面板",
     "zoom": "缩放页面",
     "recentFiles": "最近文件面板",
-    "openPdf": "打开 PDF 文件",
+    "openPdf": "打开文档",
     "openInSplit": "并排对照打开（最近文件面板内）",
     "print": "打印（含批注）",
     "showShortcuts": "显示本快捷键列表"
@@ -48,7 +48,7 @@
     "agentToolsOn": "智能文档查阅已开启，点击关闭",
     "agentToolsOff": "智能文档查阅已关闭，点击开启",
     "agentToolsConfirmTitle": "开启智能文档查阅",
-    "agentToolsConfirmBody": "开启后，AI 在解读时会自动翻阅当前打开的 PDF 原文进行核实，这会大幅增加 token 消耗与费用。确定要开启吗？",
+    "agentToolsConfirmBody": "开启后，AI 在解读时会自动翻阅当前打开的文档原文进行核实，这会大幅增加 token 消耗与费用。确定要开启吗？",
     "agentToolsConfirmOk": "开启",
     "currentModel": "当前模型：{{model}}"
   },
@@ -60,7 +60,7 @@
     "openFailed": "无法打开 {{name}}，文件可能已不可访问（如网络位置已断开）。"
   },
   "fileDrop": {
-    "overlayHint": "松开以打开 PDF"
+    "overlayHint": "松开以打开文档"
   },
   "pdf": {
     "previousPage": "上一页（PageUp）",
@@ -117,7 +117,8 @@
     "targetPage": "第 {{page}} 页",
     "textUnavailable": "当前文档没有可用文本层，无法自动定位该标题；可使用视觉模型查看页面截图。",
     "fileNotOpen": "引用所属 PDF 尚未打开，请先打开对应文件。",
-    "fileNotOpenNamed": "引用所属 PDF《{{name}}》尚未打开，请先打开对应文件后重试。"
+    "fileNotOpenNamed": "引用所属 PDF《{{name}}》尚未打开，请先打开对应文件后重试。",
+    "flowNavigationUnsupported": "此文档不支持普通页码导航，请使用已验证的原文引用。"
   },
   "chat": {
     "aiAssistant": "AI 助手",
@@ -143,7 +144,7 @@
     "copyMarkdown": "复制 Markdown",
     "exportMarkdown": "导出 Markdown 文件",
     "defaultTitle": "标准解读",
-    "sourceRef": "—— {{fileName}} · P.{{page}}",
+    "sourceRef": "—— {{fileName}} · {{location}}",
     "imagesLine": "*[附 {{count}} 张图片]*",
     "followUpLine": "**追问**：{{content}}",
     "questionLine": "**提问**：{{content}}",
@@ -152,7 +153,7 @@
   "stash": {
     "tabLabel": "暂存区 ({{count}})",
     "add": "加入暂存",
-    "source": "{{fileName}} · 第 {{page}} 页",
+    "source": "{{fileName}} · {{location}}",
     "emptyHint": "暂无暂存片段，在 PDF 中选中内容后点击「加入暂存」。",
     "emptyHintAsk": "没有片段也可以提问：到「解读记录」页底部直接输入问题。",
     "clear": "清空暂存",
@@ -181,7 +182,7 @@
       "label": "排序方式",
       "recentActivity": "最近活动",
       "createdAt": "创建时间",
-      "page": "按页码"
+      "page": "按文档位置"
     }
   },
   "customInterpret": {
@@ -404,6 +405,20 @@
     "reload": "重新加载",
     "openLogs": "打开日志目录"
   },
+  "document": {
+    "pdfLocation": "PDF 第 {{page}} 页",
+    "blockLocation": "第 {{index}} 段",
+    "open": "打开文档",
+    "loading": "正在加载文档...",
+    "empty": "选择文档以查看",
+    "searchPlaceholder": "搜索文档内容",
+    "outline": "目录",
+    "fontScale": "文字大小",
+    "loadFailed": "文档加载失败",
+    "unsupported": "暂不支持此文档格式",
+    "imageFailed": "图片无法加载",
+    "frontMatter": "文档元数据"
+  },
   "llm": {
     "error": {
       "network": "网络无法连接。请检查网络连接后重试。",
@@ -423,16 +438,16 @@
       "streamReadError": "无法读取模型响应流，请重试。"
     },
     "citationSystemAddendum": "回答中引用文档事实时，必须在对应论述后添加来源标记 [[cite:来源ID]]。只能使用用户片段或工具结果中明确提供的来源 ID，不得编造；不要输出虚构的来源 ID。",
-    "pageNumberingAddendum": "页码引用规则：回答中的所有页码默认均指 PDF 文件从 1 开始的物理页序号，而不是页面顶部或底部印刷的页码。PDF 工具返回的 Page/page 字段均为物理页序号，必须原样使用，不得自行加减偏移量，不得根据封面、前言或目录页数推测换算关系。除非有明确证据，不要同时输出印刷页码与 PDF 页码；确需区分时，必须明确写成“印刷第 96 页（PDF 第 100 页）”，不得把两种页码都简称为“第 N 页”。",
+    "pageNumberingAddendum": "位置引用规则：PDF 页码默认指从 1 开始的物理页序号，而不是页面顶部或底部印刷的页码，必须原样使用工具返回的 Page/page，不得自行推测印刷页换算。Markdown 和 DOCX 没有稳定页码，引用时应使用工具返回的章节、blockId 或位置描述，不得虚构页码。确需区分 PDF 印刷页与物理页时，必须明确写成“印刷第 96 页（PDF 第 100 页）”。",
     "prompts": {
-      "explain": "以下片段摘自专业文档《{{fileName}}》第 {{page}} 页，来源 ID：{{evidenceId}}。请用通俗易懂的{{targetLanguage}}解读该片段，说明其核心内容、意义、与上下文的关系，并指出理解它所需的其他信息：\n\n{{text}}",
-      "translate": "请将以下摘自专业文档《{{fileName}}》第 {{page}} 页的内容翻译成{{targetLanguage}}，保持术语准确，并在首次出现关键术语时保留原文：\n\n{{text}}"
+      "explain": "以下片段摘自专业文档《{{fileName}}》{{location}}，来源 ID：{{evidenceId}}。请用通俗易懂的{{targetLanguage}}解读该片段，说明其核心内容、意义、与上下文的关系，并指出理解它所需的其他信息：\n\n{{text}}",
+      "translate": "请将以下摘自专业文档《{{fileName}}》{{location}}的内容翻译成{{targetLanguage}}，保持术语准确，并在首次出现关键术语时保留原文：\n\n{{text}}"
     },
     "customInterpretPrompt": "请用{{targetLanguage}}回答以下问题：\n\n{{prompt}}\n\n{{sources}}",
-    "customInterpretSource": "片段 {{index}}（{{fileName}} 第 {{page}} 页，来源 ID：{{evidenceId}}）：\n{{text}}",
-    "toolsSystemAddendum": "你可以使用工具查阅当前打开的 PDF 原文。当片段提及其他条款号、表格或定义且对准确解读有必要时，先用 search_in_pdf / read_pdf_page 查阅再回答；回答中引用来源格式为（第 N 页）；不要编造未查阅到的条款内容。",
+    "customInterpretSource": "片段 {{index}}（{{fileName}} {{location}}，来源 ID：{{evidenceId}}）：\n{{text}}",
+    "toolsSystemAddendum": "你可以使用工具查阅当前打开的 PDF、Markdown 和 DOCX 原文。当片段提及其他条款号、表格或定义且对准确解读有必要时，先用 search_in_document / read_document 查阅再回答；PDF 引用页码，Markdown/DOCX 引用章节或块位置；不要编造未查阅到的内容或位置。",
     "webSearchSystemAddendum": "你可以使用 web_search 联网搜索、用 web_fetch 抓取指定网页的正文。当问题涉及标准的最新版本、修订动态，或当前文档未涵盖的信息时，先搜索查证再回答；引用网络内容时在回答中注明来源链接。搜索与抓取按次计费，避免重复相同查询，优先抓取最相关的一两个页面。",
-    "askWithToolsPrompt": "你是一位专业文档阅读助手。用户正在阅读当前打开的 PDF 文档并直接提问，没有附带文本片段。请主动使用可用的工具（文档查阅、联网搜索）查证与问题相关的内容后，基于查到的内容用{{targetLanguage}}回答；引用文档内容注明（第 N 页），引用网络内容注明来源链接。如果查证后仍找不到相关内容，明确说明未找到，不要编造；如果用户的问题与当前文档无关，可基于通用专业知识简要回答并说明这一点。",
+    "askWithToolsPrompt": "你是一位专业文档阅读助手。用户正在阅读当前打开的文档并直接提问，没有附带文本片段。请主动使用可用的工具（文档查阅、联网搜索）查证与问题相关的内容后，基于查到的内容用{{targetLanguage}}回答；引用文档内容注明页码（PDF）或章节/块位置（Markdown/DOCX），引用网络内容注明来源链接。如果查证后仍找不到相关内容，明确说明未找到，不要编造；如果用户的问题与当前文档无关，可基于通用专业知识简要回答并说明这一点。",
     "askNoToolsPrompt": "你是一位专业文档阅读助手。用户正在阅读 PDF 文档并直接提问，没有附带文本片段，你当前也无法访问该文档内容。请基于通用专业知识用{{targetLanguage}}回答；如果问题必须查阅原文才能准确回答（如询问具体定义、数据、条款号或适用范围），请在回答末尾提示用户：开启「智能文档查阅」后即可自动查阅当前文档，或选中相关文本后使用「解读」。",
     "toolLimitFinalInstruction": "文档查阅工具调用已达到本次上限（{{maxRounds}} 轮）。不要再请求工具；请只基于用户提供的片段和上文已查阅到的工具结果，用自然、完整的方式回答。如果信息仍不足，请说明哪些点尚需人工核对。",
     "toolResultContext": "以下是一次已完成的文档查阅结果，作为回答依据：\n{{content}}",
@@ -453,6 +468,7 @@
     "collapsedSummary": "收起调用记录",
     "callSearch": "搜索 “{{query}}”",
     "callReadPage": "读取第 {{page}} 页",
+    "callReadDocument": "读取{{location}}",
     "callScreenshot": "截取第 {{page}} 页",
     "callList": "列出打开的文档",
     "callWebSearch": "联网搜索 “{{query}}”",

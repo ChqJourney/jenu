@@ -3,14 +3,23 @@ import { open } from "@tauri-apps/plugin-dialog";
 import i18n from "i18next";
 import { error as logError, info } from "../services/logs";
 import { showMessage } from "../services/dialog";
-import { PdfViewerState } from "../components/PdfViewer";
 import { SelectionState } from "../services/selection";
 import {
+  authorizeDocumentPath,
   authorizePdfPath,
+  getDocumentFileSize,
+  getDocumentHash,
   getPdfFileSize,
   getPdfHash,
+  readDocumentBytes,
   readPdfBytes,
 } from "../services/annotations";
+import {
+  detectDocumentFormat,
+  type DocumentFormat,
+  type DocumentLocation,
+  type DocumentViewerState,
+} from "../services/documents";
 import { BudgetTab, selectHibernateCandidates } from "../services/memoryBudget";
 import { getBasename } from "../utils/path";
 
@@ -28,13 +37,18 @@ export interface PdfTab {
   filePath: string;
   fileName: string;
   fileHash: string;
+  format?: DocumentFormat;
   pageNum?: number;
   scale?: number;
+  fontScale?: number;
+  currentBlockId?: string;
+  readingLocation?: DocumentLocation;
   scrollTop?: number;
   selection?: SelectionState | null;
   highlightedAnnotationId?: string | null;
   pendingGotoPage?: number;
   pendingGotoPdfY?: number;
+  pendingLocation?: DocumentLocation;
   /** 休眠标记：viewer 已卸载、字节缓存已释放，仅保留状态记录（唤醒走冷启动恢复）。 */
   hibernated?: boolean;
   /** 文件字节数（addTab 时经 get_pdf_file_size 取得），供内存预算记账。 */
@@ -66,7 +80,12 @@ export interface UseTabsReturn {
   /** 正在打开中的文件路径（addTab 在飞期间），供全局「正在打开」反馈。 */
   openingPaths: string[];
   handleOpenPdf: () => Promise<PdfTab | null>;
+  handleOpenDocument: () => Promise<PdfTab | null>;
   openPdfByPath: (path: string, initialPage?: number) => Promise<PdfTab | null>;
+  openDocumentByPath: (
+    path: string,
+    initialLocation?: DocumentLocation
+  ) => Promise<PdfTab | null>;
   handleCloseTab: (
     e: React.MouseEvent,
     tabId: string,
@@ -75,7 +94,12 @@ export interface UseTabsReturn {
   handleTabClick: (tabId: string, onSwitch?: () => void) => void;
   /** 唤醒休眠 tab 但不激活（分屏进入时副屏为目标 tab 的场景）。 */
   wakeTab: (tabId: string) => void;
-  handleViewerStateChange: (state: PdfViewerState, tabId?: string) => void;
+  handleViewerStateChange: (state: DocumentViewerState, tabId?: string) => void;
+  gotoTabLocation: (
+    tabId: string,
+    location: DocumentLocation,
+    options?: { activate?: boolean }
+  ) => void;
   gotoTabPage: (
     tabId: string,
     page: number,
@@ -88,6 +112,7 @@ export interface UseTabsReturn {
     annotationId: string | null
   ) => void;
   clearTabPendingGotoPage: (tabId: string) => void;
+  clearTabPendingLocation: (tabId: string) => void;
 }
 
 interface WakePlan {
@@ -274,7 +299,10 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
   );
 
   const addTab = useCallback(
-    async (path: string, initialPage?: number): Promise<PdfTab | null> => {
+    async (
+      path: string,
+      initialTarget?: number | DocumentLocation
+    ): Promise<PdfTab | null> => {
       const inFlight = pendingOpens.current.get(path);
       if (inFlight) {
         return inFlight;
@@ -295,13 +323,23 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
             return null;
           }
 
-          await authorizePdfPath(path);
-          const bytes = await readPdfBytes(path);
+          const format = detectDocumentFormat(path);
+          if (!format) throw new Error(`Unsupported document: ${path}`);
+          if (format === "pdf") {
+            await authorizePdfPath(path);
+          } else {
+            await authorizeDocumentPath(path);
+          }
+          const bytes =
+            format === "pdf"
+              ? await readPdfBytes(path)
+              : await readDocumentBytes(path);
           cachePdfBytesRef.current?.(path, bytes);
-          const [fileHash, fileSize] = await Promise.all([
-            getPdfHash(path),
-            getPdfFileSize(path),
-          ]);
+          const [fileHash, fileSize] = await Promise.all(
+            format === "pdf"
+              ? [getPdfHash(path), getPdfFileSize(path)]
+              : [getDocumentHash(path), getDocumentFileSize(path)]
+          );
 
           // I/O 可并行，hash 后的检查与插入必须串行；临界区内不再 await。
           const previousCommit = openCommitQueueRef.current;
@@ -334,7 +372,7 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
                   streamingTabIds: ctx.streamingTabIds,
                   now,
                 },
-                { filePath: path, fileSize }
+                { filePath: path, fileSize, format }
               );
               const toHibernate = latest.filter((t) =>
                 candidates.includes(t.id)
@@ -347,9 +385,13 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
                 fileName: getBasename(path),
                 fileHash,
                 fileSize,
+                format,
                 lastActivatedAt: now,
-                ...(initialPage && initialPage > 0
-                  ? { pageNum: Math.floor(initialPage) }
+                ...(typeof initialTarget === "number" && initialTarget > 0
+                  ? { pageNum: Math.floor(initialTarget) }
+                  : {}),
+                ...(typeof initialTarget === "object"
+                  ? { pendingLocation: initialTarget }
                   : {}),
               };
               updateTabs((prev) => [
@@ -397,8 +439,8 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
         directory: false,
         filters: [
           {
-            name: "PDF Files",
-            extensions: ["pdf"],
+            name: "Documents",
+            extensions: ["pdf", "md", "markdown", "docx"],
           },
         ],
       });
@@ -412,6 +454,16 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
       return null;
     }
   }, [addTab]);
+
+  const openDocumentByPath = useCallback(
+    async (
+      path: string,
+      initialLocation?: DocumentLocation
+    ): Promise<PdfTab | null> => {
+      return addTab(path, initialLocation);
+    },
+    [addTab]
+  );
 
   const openPdfByPath = useCallback(
     async (path: string, initialPage?: number): Promise<PdfTab | null> => {
@@ -485,7 +537,7 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
   );
 
   const handleViewerStateChange = useCallback(
-    (state: PdfViewerState, tabId?: string) => {
+    (state: DocumentViewerState, tabId?: string) => {
       const targetId = tabId ?? activeTabIdRef.current;
       if (!targetId) return;
       updateTabs((prev) =>
@@ -495,6 +547,15 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
                 ...tab,
                 ...(state.pageNum !== undefined && { pageNum: state.pageNum }),
                 ...(state.scale !== undefined && { scale: state.scale }),
+                ...(state.fontScale !== undefined && {
+                  fontScale: state.fontScale,
+                }),
+                ...(state.currentBlockId !== undefined && {
+                  currentBlockId: state.currentBlockId,
+                }),
+                ...(state.location !== undefined && {
+                  readingLocation: state.location,
+                }),
                 ...(state.scrollTop !== undefined && {
                   scrollTop: state.scrollTop,
                 }),
@@ -561,6 +622,56 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
     [updateActiveTabId, updateTabs]
   );
 
+  const gotoTabLocation = useCallback(
+    (
+      tabId: string,
+      location: DocumentLocation,
+      options?: { activate?: boolean }
+    ) => {
+      if (location.kind === "pdf") {
+        gotoTabPage(tabId, location.page, {
+          activate: options?.activate,
+          pdfY: location.pdfY,
+        });
+        return;
+      }
+      const activate = options?.activate !== false;
+      if (!tabsRef.current.some((t) => t.id === tabId)) return;
+      if (activate) updateActiveTabId(tabId);
+      const now = Date.now();
+      const { toHibernate } = planWake(
+        tabsRef.current,
+        tabId,
+        activate ? "active" : "secondary",
+        getHibernationCtx(),
+        activeTabIdRef.current,
+        now
+      );
+      logHibernations(toHibernate, "budget");
+      const hibernateIds = new Set(toHibernate.map((t) => t.id));
+      updateTabs((prev) =>
+        prev.map((tab) => {
+          if (tab.id === tabId) {
+            return {
+              ...tab,
+              pendingLocation: location,
+              readingLocation: location,
+              currentBlockId: location.start.blockId,
+              scrollTop: undefined,
+              hibernated: false,
+              ...(activate ? { lastActivatedAt: now } : {}),
+            };
+          }
+          if (hibernateIds.has(tab.id)) {
+            return { ...tab, hibernated: true, selection: null };
+          }
+          return tab;
+        })
+      );
+    },
+    [gotoTabPage, updateActiveTabId, updateTabs]
+  );
+
   const setTabSelection = useCallback(
     (tabId: string, selection: SelectionState | null) => {
       updateTabs((prev) =>
@@ -607,6 +718,17 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
     [updateTabs]
   );
 
+  const clearTabPendingLocation = useCallback(
+    (tabId: string) => {
+      updateTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === tabId ? { ...tab, pendingLocation: undefined } : tab
+        )
+      );
+    },
+    [updateTabs]
+  );
+
   // 返回对象用 useMemo 固定引用：否则 App 每次渲染都拿到新对象，
   // 依赖它的 useCallback 会跟着重建，一路击穿 PdfPage 的 React.memo。
   return useMemo(
@@ -616,16 +738,20 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
       activeTab,
       openingPaths,
       handleOpenPdf,
+      handleOpenDocument: handleOpenPdf,
       openPdfByPath,
+      openDocumentByPath,
       handleCloseTab,
       handleTabClick,
       wakeTab,
       handleViewerStateChange,
+      gotoTabLocation,
       gotoTabPage,
       setTabSelection,
       clearTabSelection,
       setTabHighlightedAnnotationId,
       clearTabPendingGotoPage,
+      clearTabPendingLocation,
     }),
     [
       tabs,
@@ -633,16 +759,19 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
       activeTab,
       openingPaths,
       handleOpenPdf,
+      openDocumentByPath,
       openPdfByPath,
       handleCloseTab,
       handleTabClick,
       wakeTab,
       handleViewerStateChange,
+      gotoTabLocation,
       gotoTabPage,
       setTabSelection,
       clearTabSelection,
       setTabHighlightedAnnotationId,
       clearTabPendingGotoPage,
+      clearTabPendingLocation,
     ]
   );
 }

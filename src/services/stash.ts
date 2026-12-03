@@ -1,11 +1,33 @@
+import {
+  pdfLocation,
+  type DocumentFormat,
+  type DocumentLocation,
+} from "./documents";
+
 export interface StashSource {
   tabId: string;
   fileName: string;
   filePath: string;
   fileHash: string;
-  page: number;
-  pdfX: number;
-  pdfY: number;
+  format?: DocumentFormat;
+  location?: DocumentLocation;
+  /** @deprecated PDF 兼容字段，新代码请读取 location。 */
+  page?: number;
+  /** @deprecated PDF 兼容字段，新代码请读取 location。 */
+  pdfX?: number;
+  /** @deprecated PDF 兼容字段，新代码请读取 location。 */
+  pdfY?: number;
+}
+
+export function getStashLocation(source: StashSource): DocumentLocation {
+  return (
+    source.location ??
+    pdfLocation(source.page ?? 1, source.pdfX ?? 0, source.pdfY ?? 0)
+  );
+}
+
+export function getStashFormat(source: StashSource): DocumentFormat {
+  return source.format ?? "pdf";
 }
 
 export interface StashItem {

@@ -43,8 +43,8 @@ export default function InterpretPopup({
   const popupRef = useRef<HTMLDivElement>(null);
   // 无会话（异常遗留数据）时默认展开原文，否则结果优先、原文折叠。
   const [sourceExpanded, setSourceExpanded] = useState(!session);
-  const left = annotation.position.x * scale;
-  const top = annotation.position.y * scale;
+  const left = annotation.position!.x * scale;
+  const top = annotation.position!.y * scale;
   // Clamp inside the page wrapper; re-clamp on wrapper resize (tab activation
   // / async viewport load / zoom). translate(-50%, 12px).
   const pos = useClampedPopupPosition(popupRef, left, top);

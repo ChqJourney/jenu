@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DocumentLocation } from "../services/documents";
 import {
   RecentFile,
   loadRecentFiles,
@@ -19,6 +20,7 @@ export interface UseRecentFilesReturn {
   removeRecentFile: (path: string) => void;
   togglePinRecentFile: (path: string) => void;
   updateLastPage: (path: string, page: number) => void;
+  updateLastLocation: (path: string, location: DocumentLocation) => void;
   clearRecentFiles: () => void;
 }
 
@@ -109,6 +111,9 @@ export function useRecentFiles(): UseRecentFilesReturn {
           ...(existing?.lastPage !== undefined
             ? { lastPage: existing.lastPage }
             : {}),
+          ...(existing?.lastLocation !== undefined
+            ? { lastLocation: existing.lastLocation }
+            : {}),
         };
         return [entry, ...prev.filter((f) => f.path !== path)];
       });
@@ -145,6 +150,18 @@ export function useRecentFiles(): UseRecentFilesReturn {
     [update]
   );
 
+  const updateLastLocation = useCallback(
+    (path: string, location: DocumentLocation) => {
+      update((prev) => {
+        if (!prev.some((file) => file.path === path)) return prev;
+        return prev.map((file) =>
+          file.path === path ? { ...file, lastLocation: location } : file
+        );
+      });
+    },
+    [update]
+  );
+
   const clearRecentFiles = useCallback(() => {
     commitRecentFiles([]);
     void saveRecentFiles([]);
@@ -159,6 +176,7 @@ export function useRecentFiles(): UseRecentFilesReturn {
       removeRecentFile,
       togglePinRecentFile,
       updateLastPage,
+      updateLastLocation,
       clearRecentFiles,
     }),
     [
@@ -168,6 +186,7 @@ export function useRecentFiles(): UseRecentFilesReturn {
       removeRecentFile,
       togglePinRecentFile,
       updateLastPage,
+      updateLastLocation,
       clearRecentFiles,
     ]
   );

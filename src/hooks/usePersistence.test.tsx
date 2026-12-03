@@ -3788,7 +3788,7 @@ describe("usePersistence", () => {
       expect(system.role).toBe("system");
       // tools 开启时：明确引导模型主动使用工具查证（具体工具说明在 addendum 中）
       expect(system.content as string).toContain("主动使用可用的工具");
-      expect(system.content as string).toContain("search_in_pdf");
+      expect(system.content as string).toContain("search_in_document");
 
       act(() => {
         vi.runAllTimers();

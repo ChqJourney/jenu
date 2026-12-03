@@ -400,7 +400,7 @@ describe("AiChatPanel", () => {
     fireEvent.click(screen.getByRole("tab", { name: /解读记录/i }));
 
     // 页码徽章 + 类型徽章 + 无 summary 时回退显示来源片段摘要
-    expect(screen.getByText("p.3")).toBeInTheDocument();
+    expect(screen.getByText("PDF 第 3 页")).toBeInTheDocument();
     expect(screen.getByText("解读")).toBeInTheDocument();
     expect(screen.getByText(/source text/)).toBeInTheDocument();
   });
@@ -927,7 +927,7 @@ describe("AiChatPanel", () => {
       const { container } = renderPanel({ sessions });
 
       fireEvent.click(screen.getByRole("button", { name: "最近活动" }));
-      fireEvent.click(screen.getByRole("option", { name: "按页码" }));
+      fireEvent.click(screen.getByRole("option", { name: "按文档位置" }));
 
       const texts = sessionItemTexts(container);
       expect(texts[0]).toContain("第三页");
@@ -963,7 +963,7 @@ describe("AiChatPanel", () => {
       // 排序下拉回退显示「最近活动」，且选项中不再提供「按页码」
       const trigger = screen.getByRole("button", { name: "最近活动" });
       fireEvent.click(trigger);
-      expect(screen.queryByRole("option", { name: "按页码" })).toBeNull();
+      expect(screen.queryByRole("option", { name: "按文档位置" })).toBeNull();
       // 另一文档的解读 updatedAt 更新，排在最前
       const items = container.querySelectorAll(".session-item");
       expect(items[0].textContent).toContain("另一文档解读");

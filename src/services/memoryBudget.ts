@@ -1,3 +1,5 @@
+import type { DocumentFormat } from "./documents";
+
 /**
  * Tab 休眠的内存预算记账与 LRU 候选选择（纯函数，便于单测）。
  *
@@ -36,6 +38,7 @@ export const RECENT_ACTIVITY_WINDOW_MS = 5 * 60 * 1000;
 export interface BudgetTab {
   id: string;
   filePath: string;
+  format?: DocumentFormat;
   hibernated?: boolean;
   /** 文件字节数；未知时按 0 记账。 */
   fileSize?: number;
@@ -64,6 +67,13 @@ export interface BudgetUsage {
 export interface IncomingFile {
   filePath: string;
   fileSize?: number;
+  format?: DocumentFormat;
+}
+
+export function estimatedViewerBytes(format: DocumentFormat = "pdf"): number {
+  if (format === "markdown") return 8 * 1024 * 1024;
+  if (format === "docx") return 24 * 1024 * 1024;
+  return BITMAP_BYTES_PER_ALIVE_VIEWER;
 }
 
 function detectByteBudget(userAgent?: string): number {
@@ -91,9 +101,11 @@ export function projectUsage(
 ): BudgetUsage {
   const bytesByPath = new Map<string, number>();
   let aliveViewers = 0;
+  let viewerBytes = 0;
   for (const tab of tabs) {
     if (tab.hibernated) continue;
     aliveViewers += 1;
+    viewerBytes += estimatedViewerBytes(tab.format);
     if (!bytesByPath.has(tab.filePath)) {
       bytesByPath.set(tab.filePath, tab.fileSize ?? 0);
     }
@@ -101,8 +113,9 @@ export function projectUsage(
   if (newFile && !bytesByPath.has(newFile.filePath)) {
     bytesByPath.set(newFile.filePath, newFile.fileSize ?? 0);
     aliveViewers += 1;
+    viewerBytes += estimatedViewerBytes(newFile.format);
   }
-  let bytes = aliveViewers * BITMAP_BYTES_PER_ALIVE_VIEWER;
+  let bytes = viewerBytes;
   for (const size of bytesByPath.values()) {
     bytes += size * BYTES_PER_FILE_MULTIPLIER;
   }

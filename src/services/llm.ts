@@ -247,7 +247,13 @@ export function buildSystemPrompt(
 
 export function buildCustomInterpretPrompt(
   prompt: string,
-  sources: { id: string; fileName: string; page: number; text: string }[],
+  sources: {
+    id: string;
+    fileName: string;
+    page?: number;
+    locationLabel?: string;
+    text: string;
+  }[],
   targetLanguage: string
 ): string {
   const sourceText = sources
@@ -256,7 +262,9 @@ export function buildCustomInterpretPrompt(
         index: i + 1,
         evidenceId: `stash-${s.id}`,
         fileName: s.fileName,
-        page: s.page,
+        location:
+          s.locationLabel ??
+          i18n.t("document.pdfLocation", { page: s.page ?? 1 }),
         text: s.text,
       })
     )
@@ -272,7 +280,12 @@ export function buildSelectionPrompt(
   action: "explain" | "translate",
   text: string,
   targetLanguage: string,
-  context: { fileName: string; page: number; evidenceId?: string }
+  context: {
+    fileName: string;
+    page?: number;
+    locationLabel?: string;
+    evidenceId?: string;
+  }
 ): string {
   switch (action) {
     case "explain":
@@ -280,7 +293,9 @@ export function buildSelectionPrompt(
         targetLanguage,
         text,
         fileName: context.fileName,
-        page: context.page,
+        location:
+          context.locationLabel ??
+          i18n.t("document.pdfLocation", { page: context.page ?? 1 }),
         evidenceId: context.evidenceId ?? "",
       });
     case "translate":
@@ -288,7 +303,9 @@ export function buildSelectionPrompt(
         targetLanguage,
         text,
         fileName: context.fileName,
-        page: context.page,
+        location:
+          context.locationLabel ??
+          i18n.t("document.pdfLocation", { page: context.page ?? 1 }),
       });
     default:
       return text;

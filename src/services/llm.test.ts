@@ -44,7 +44,7 @@ describe("llm service", () => {
     it("defines page numbers as physical PDF page indices", () => {
       const prompt = buildSystemPrompt("explain", "中文", sampleSystemPrompts);
       expect(prompt).toContain("物理页序号");
-      expect(prompt).toContain("不得自行加减偏移量");
+      expect(prompt).toContain("不得自行推测印刷页换算");
     });
   });
 

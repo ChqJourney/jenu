@@ -1,8 +1,8 @@
 {
   "app": {
     "openSettings": "Open Settings",
-    "openPdf": "Open PDF",
-    "openPdfHint": "Open PDF (Ctrl/Cmd+O)",
+    "openPdf": "Open Document",
+    "openPdfHint": "Open Document (Ctrl/Cmd+O)",
     "exitSplitView": "Exit Split View",
     "exitSplit": "Exit Split",
     "enterSplitView": "Side by Side",
@@ -35,7 +35,7 @@
     "closePanels": "Close search / go-to-page panel",
     "zoom": "Zoom page",
     "recentFiles": "Recent files panel",
-    "openPdf": "Open PDF file",
+    "openPdf": "Open document",
     "openInSplit": "Open side by side (in recent files panel)",
     "print": "Print (with annotations)",
     "showShortcuts": "Show this shortcut list"
@@ -48,7 +48,7 @@
     "agentToolsOn": "Smart document lookup is on, click to turn off",
     "agentToolsOff": "Smart document lookup is off, click to turn on",
     "agentToolsConfirmTitle": "Enable Smart Document Lookup",
-    "agentToolsConfirmBody": "When enabled, the AI will automatically consult the currently open PDFs while interpreting, which significantly increases token usage and cost. Enable it?",
+    "agentToolsConfirmBody": "When enabled, the AI will automatically consult the currently open documents while interpreting, which significantly increases token usage and cost. Enable it?",
     "agentToolsConfirmOk": "Enable",
     "currentModel": "Current model: {{model}}"
   },
@@ -60,7 +60,7 @@
     "openFailed": "Cannot open {{name}}. The file may no longer be accessible (e.g. the network location is disconnected)."
   },
   "fileDrop": {
-    "overlayHint": "Release to open PDF"
+    "overlayHint": "Release to open document"
   },
   "pdf": {
     "previousPage": "Previous Page (PageUp)",
@@ -117,7 +117,8 @@
     "targetPage": "Page {{page}}",
     "textUnavailable": "This document has no usable text layer for automatic heading navigation. Use a vision model to inspect page screenshots instead.",
     "fileNotOpen": "The cited PDF is not open. Open the corresponding file first.",
-    "fileNotOpenNamed": "The cited PDF “{{name}}” is not open. Open the file and try again."
+    "fileNotOpenNamed": "The cited PDF “{{name}}” is not open. Open the file and try again.",
+    "flowNavigationUnsupported": "Plain page navigation is unavailable for this document. Use a verified source citation instead."
   },
   "chat": {
     "aiAssistant": "AI Assistant",
@@ -143,7 +144,7 @@
     "copyMarkdown": "Copy Markdown",
     "exportMarkdown": "Export Markdown file",
     "defaultTitle": "Standard Interpretation",
-    "sourceRef": "—— {{fileName}} · P.{{page}}",
+    "sourceRef": "—— {{fileName}} · {{location}}",
     "imagesLine": "*[{{count}} image(s) attached]*",
     "followUpLine": "**Follow-up**: {{content}}",
     "questionLine": "**Question**: {{content}}",
@@ -152,7 +153,7 @@
   "stash": {
     "tabLabel": "Stash ({{count}})",
     "add": "Add to Stash",
-    "source": "{{fileName}} · page {{page}}",
+    "source": "{{fileName}} · {{location}}",
     "emptyHint": "No stashed snippets yet. Select content in the PDF and click Add to Stash.",
     "emptyHintAsk": "No snippet needed to ask: type your question at the bottom of the Interpretations tab.",
     "clear": "Clear Stash",
@@ -181,7 +182,7 @@
       "label": "Sort by",
       "recentActivity": "Recent activity",
       "createdAt": "Created time",
-      "page": "By page"
+      "page": "By document position"
     }
   },
   "customInterpret": {
@@ -404,6 +405,20 @@
     "reload": "Reload",
     "openLogs": "Open Logs Directory"
   },
+  "document": {
+    "pdfLocation": "PDF page {{page}}",
+    "blockLocation": "Block {{index}}",
+    "open": "Open Document",
+    "loading": "Loading document...",
+    "empty": "Select a document to view",
+    "searchPlaceholder": "Search document",
+    "outline": "Outline",
+    "fontScale": "Text size",
+    "loadFailed": "Failed to load document",
+    "unsupported": "This document format is not supported",
+    "imageFailed": "Unable to load image",
+    "frontMatter": "Document metadata"
+  },
   "llm": {
     "error": {
       "network": "Unable to connect. Check your network connection and try again.",
@@ -423,16 +438,16 @@
       "streamReadError": "Unable to read the model response stream. Please try again."
     },
     "citationSystemAddendum": "When citing document facts, append [[cite:SOURCE_ID]] immediately after the relevant statement. Use only source IDs explicitly supplied in user excerpts or tool results; never invent a source ID.",
-    "pageNumberingAddendum": "Page-number rules: every page number in the answer means the PDF's 1-based physical page index, not the page number printed in the document header or footer. Page/page values returned by PDF tools are physical page indices: use them verbatim without adding offsets or inferring conversions from covers, front matter, or contents. Do not provide both printed and PDF page numbers unless their mapping is explicitly evidenced. When both are necessary, write them unambiguously as 'printed page 96 (PDF page 100)', never calling both simply 'page N'.",
+    "pageNumberingAddendum": "Location rules: PDF page numbers mean 1-based physical page indices, not printed page labels; use Page/page values returned by tools verbatim and do not infer conversions. Markdown and DOCX have no stable page numbers: cite their section, blockId, or returned location description instead of inventing pages. When printed and physical PDF pages must both be given, write 'printed page 96 (PDF page 100)'.",
     "prompts": {
-      "explain": "The following excerpt comes from the professional document \"{{fileName}}\", page {{page}} (source ID: {{evidenceId}}). Explain the excerpt in accessible {{targetLanguage}}, describing its key ideas, significance, relationship to the surrounding context, and any additional information needed to understand it:\n\n{{text}}",
-      "translate": "Translate the following content from the professional document \"{{fileName}}\", page {{page}}, into {{targetLanguage}}, keep terminology precise, and retain the original text when key terms first appear:\n\n{{text}}"
+      "explain": "The following excerpt comes from the professional document \"{{fileName}}\", {{location}} (source ID: {{evidenceId}}). Explain the excerpt in accessible {{targetLanguage}}, describing its key ideas, significance, relationship to the surrounding context, and any additional information needed to understand it:\n\n{{text}}",
+      "translate": "Translate the following content from the professional document \"{{fileName}}\", {{location}}, into {{targetLanguage}}, keep terminology precise, and retain the original text when key terms first appear:\n\n{{text}}"
     },
     "customInterpretPrompt": "Please answer the following question in {{targetLanguage}}:\n\n{{prompt}}\n\n{{sources}}",
-    "customInterpretSource": "Excerpt {{index}} ({{fileName}} page {{page}}, source ID: {{evidenceId}}):\n{{text}}",
-    "toolsSystemAddendum": "You can use tools to look up content in currently open PDFs. When the excerpt refers to other clause numbers, tables, or definitions and accurate interpretation requires it, use search_in_pdf / read_pdf_page to check the source before answering. Cite sources as (page N) in your answer. Do not fabricate clauses that were not found.",
+    "customInterpretSource": "Excerpt {{index}} ({{fileName}}, {{location}}, source ID: {{evidenceId}}):\n{{text}}",
+    "toolsSystemAddendum": "You can use tools to inspect open PDF, Markdown and DOCX documents. When related clauses, tables or definitions must be checked, use search_in_document / read_document before answering. Cite PDF pages and Markdown/DOCX sections or block locations; never fabricate content or locations.",
     "webSearchSystemAddendum": "You can use web_search to search the web and web_fetch to fetch the content of a specific page. When the question concerns the latest standard editions, revision news, or information not covered by the current document, search first, then answer; cite web sources with their links. Search and fetch are billed per call: avoid repeating identical queries and prefer fetching only the one or two most relevant pages.",
-    "askWithToolsPrompt": "You are a professional document reading assistant. The user is reading a currently open PDF and asking a question directly, without attaching any text excerpt. Proactively use the available tools (document lookup, web search) to verify content relevant to the question, then answer in {{targetLanguage}} based on what you find; cite document sources as (page N) and web sources with their links. If you cannot find relevant content after looking, say so explicitly and do not fabricate an answer. If the question is unrelated to the current document, you may answer briefly from general professional knowledge and note that.",
+    "askWithToolsPrompt": "You are a professional document reading assistant. The user is reading a currently open document and asking a question directly, without attaching any text excerpt. Proactively use the available tools (document lookup, web search) to verify content relevant to the question, then answer in {{targetLanguage}} based on what you find; cite PDF pages or Markdown/DOCX sections and block locations and web sources with their links. If you cannot find relevant content after looking, say so explicitly and do not fabricate an answer. If the question is unrelated to the current document, you may answer briefly from general professional knowledge and note that.",
     "askNoToolsPrompt": "You are a professional document reading assistant. The user is reading a PDF and asking a question directly, without attaching any text excerpt, and you currently have no access to the document. Answer in {{targetLanguage}} from general professional knowledge; if the question requires consulting the source text (e.g. specific definitions, data, clause numbers, or scope), note at the end of your answer that the user can enable \"Smart Document Lookup\" to let you consult the current document automatically, or select the relevant text and use \"Explain\".",
     "toolLimitFinalInstruction": "Document lookup tool calls have reached this session limit ({{maxRounds}} rounds). Do not request more tools; answer naturally and completely using only the user's excerpts and the tool results already provided above. If the available information is still insufficient, say what needs manual verification.",
     "toolResultContext": "The following completed document lookup result is available as answer context:\n{{content}}",
@@ -453,6 +468,7 @@
     "collapsedSummary": "Collapse call records",
     "callSearch": "Search for “{{query}}”",
     "callReadPage": "Read page {{page}}",
+    "callReadDocument": "Read {{location}}",
     "callScreenshot": "Capture page {{page}}",
     "callList": "List open documents",
     "callWebSearch": "Web search “{{query}}”",

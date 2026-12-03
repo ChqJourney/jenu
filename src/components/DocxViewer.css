@@ -1,0 +1,23 @@
+.docx-rendered-document {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.flow-docx .docx-rendered-document section,
+.flow-docx .docx-rendered-document article {
+  max-width: 100%;
+}
+
+.flow-docx .docx-rendered-document p {
+  margin: 0.55em 0;
+}
+
+.flow-docx .docx-rendered-document table {
+  max-width: 100%;
+}
+
+.flow-docx .docx-rendered-document a {
+  color: #356f9c;
+  text-decoration: underline;
+  cursor: pointer;
+}

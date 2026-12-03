@@ -94,6 +94,30 @@ fn is_pdf_path(path: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn is_supported_document_path(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| {
+            ["pdf", "md", "markdown", "docx"]
+                .iter()
+                .any(|supported| ext.eq_ignore_ascii_case(supported))
+        })
+        .unwrap_or(false)
+}
+
+fn validate_document_access(state: &AppState, file_path: &str) -> Result<PathBuf, String> {
+    if !is_supported_document_path(file_path) {
+        return Err(format!("Unsupported document: {}", file_path));
+    }
+    let canonical = std::fs::canonicalize(file_path)
+        .map_err(|_| format!("Document does not exist: {}", file_path))?;
+    if !state.is_path_allowed(&canonical) {
+        return Err(format!("Document path is not authorized: {}", file_path));
+    }
+    Ok(canonical)
+}
+
 fn validate_pdf_access(state: &AppState, file_path: &str) -> Result<(), String> {
     let path = std::path::Path::new(file_path);
     if !is_pdf_path(file_path) {
@@ -124,10 +148,10 @@ fn sanitize_path_for_log(path: &str) -> &str {
 }
 
 fn extract_pdf_path(args: &[String]) -> Option<String> {
-    // Skip the executable itself, then take the first argument that looks like a PDF path.
+    // 事件名保留 open-pdf 以兼容现有客户端，载荷支持全部已注册文档格式。
     args.iter()
         .skip(1)
-        .find(|a| a.to_lowercase().ends_with(".pdf"))
+        .find(|a| is_supported_document_path(a))
         .cloned()
 }
 
@@ -224,12 +248,17 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             read_pdf_bytes,
+            read_document_bytes,
+            read_document_resource,
             open_path,
             open_logs_dir,
             open_default_apps_settings,
             get_pdf_hash,
             get_pdf_file_size,
+            get_document_hash,
+            get_document_file_size,
             authorize_pdf_path,
+            authorize_document_path,
             take_pending_open_pdfs,
             load_pdf_data,
             save_pdf_data,
@@ -278,7 +307,7 @@ pub fn run() {
                         continue;
                     }
                 };
-                if is_pdf_path(&path) {
+                if is_supported_document_path(&path) {
                     log::info!(
                         "Security audit: macOS open-url activation with PDF: {}",
                         sanitize_path_for_log(&path)
@@ -360,6 +389,24 @@ fn authorize_pdf_path_core(state: &AppState, file_path: &str) -> Result<(), Stri
     }
     let canonical =
         std::fs::canonicalize(path).map_err(|e| format!("Failed to resolve PDF path: {}", e))?;
+    state.authorize_path(&canonical);
+    Ok(())
+}
+
+#[tauri::command]
+async fn authorize_document_path(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<(), String> {
+    if !is_supported_document_path(&file_path) {
+        return Err(format!("Unsupported document: {}", file_path));
+    }
+    let path = std::path::Path::new(&file_path);
+    if !path.is_file() {
+        return Err(format!("Document does not exist: {}", file_path));
+    }
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|e| format!("Failed to resolve document path: {}", e))?;
     state.authorize_path(&canonical);
     Ok(())
 }
@@ -741,6 +788,139 @@ async fn get_pdf_file_size(
         .map_err(|e| format!("Task failed: {}", e))?
 }
 
+fn validate_docx_archive(bytes: &[u8]) -> Result<(), String> {
+    const MAX_COMPRESSED_SIZE: u64 = 100 * 1024 * 1024;
+    const MAX_UNCOMPRESSED_SIZE: u64 = 512 * 1024 * 1024;
+    const MAX_ENTRIES: usize = 4096;
+    if bytes.len() as u64 > MAX_COMPRESSED_SIZE {
+        return Err("DOCX file exceeds the 100 MB limit".into());
+    }
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("Invalid or encrypted DOCX archive: {}", e))?;
+    if archive.len() > MAX_ENTRIES {
+        return Err("DOCX archive contains too many entries".into());
+    }
+    let mut total_size = 0u64;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|e| format!("Invalid DOCX entry: {}", e))?;
+        total_size = total_size.saturating_add(entry.size());
+        if total_size > MAX_UNCOMPRESSED_SIZE {
+            return Err("DOCX uncompressed content exceeds the 512 MB limit".into());
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn read_document_bytes(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<tauri::ipc::Response, String> {
+    let canonical = validate_document_access(&state, &file_path)?;
+    let cache = state.pdf_hash_cache.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = canonical.to_string_lossy().into_owned();
+        let pre_read = snapshot_file_metadata(&path);
+        let bytes =
+            std::fs::read(&canonical).map_err(|e| format!("Failed to read document: {}", e))?;
+        if canonical
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("docx"))
+        {
+            validate_docx_archive(&bytes)?;
+        }
+        if let Some(pre_read) = pre_read {
+            warm_pdf_hash_cache(&cache, &path, &bytes, pre_read);
+        }
+        Ok::<_, String>(tauri::ipc::Response::new(bytes))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+#[tauri::command]
+async fn get_document_hash(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<String, String> {
+    let canonical = validate_document_access(&state, &file_path)?;
+    let cache = state.pdf_hash_cache.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        compute_pdf_hash_cached(&cache, &canonical.to_string_lossy())
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+#[tauri::command]
+async fn get_document_file_size(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<u64, String> {
+    let canonical = validate_document_access(&state, &file_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::metadata(canonical)
+            .map(|m| m.len())
+            .map_err(|e| format!("Failed to stat document: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+#[tauri::command]
+async fn read_document_resource(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+    resource_path: String,
+) -> Result<tauri::ipc::Response, String> {
+    let document = validate_document_access(&state, &file_path)?;
+    let extension = std::path::Path::new(&document)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("");
+    if !extension.eq_ignore_ascii_case("md") && !extension.eq_ignore_ascii_case("markdown") {
+        return Err("Document resources are only supported for Markdown".into());
+    }
+    if std::path::Path::new(&resource_path).is_absolute() {
+        return Err("Absolute resource paths are not allowed".into());
+    }
+    let base = document
+        .parent()
+        .ok_or_else(|| "Document parent directory missing".to_string())?
+        .to_path_buf();
+    let resource = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let canonical = std::fs::canonicalize(base.join(&resource_path))
+            .map_err(|e| format!("Failed to resolve document resource: {}", e))?;
+        if !canonical.starts_with(&base) || !canonical.is_file() {
+            return Err("Document resource is outside the document directory".into());
+        }
+        let ext = canonical
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("");
+        if !["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"]
+            .iter()
+            .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        {
+            return Err("Unsupported document resource type".into());
+        }
+        if std::fs::metadata(&canonical)
+            .map(|m| m.len())
+            .unwrap_or(u64::MAX)
+            > 20 * 1024 * 1024
+        {
+            return Err("Document resource exceeds the 20 MB limit".into());
+        }
+        std::fs::read(canonical).map_err(|e| format!("Failed to read resource: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))??;
+    Ok(tauri::ipc::Response::new(resource))
+}
+
 fn pdf_file_size(file_path: &str) -> Result<u64, String> {
     std::fs::metadata(file_path)
         .map(|m| m.len())
@@ -790,7 +970,14 @@ struct Annotation {
     #[serde(rename = "type")]
     annotation_type: String,
     text: String,
-    position: AnnotationPosition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    position: Option<AnnotationPosition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    anchor: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file_hash: Option<String>,
     content: String,
     #[serde(default)]
     is_streaming: bool,
@@ -823,9 +1010,16 @@ struct StashSource {
     file_name: String,
     file_path: String,
     file_hash: String,
-    page: u32,
-    pdf_x: f64,
-    pdf_y: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    location: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    page: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pdf_x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pdf_y: Option<f64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
@@ -857,7 +1051,12 @@ struct SourceEvidence {
     id: String,
     file_hash: String,
     file_name: String,
-    page: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    location: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    page: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clause: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1148,6 +1347,8 @@ struct RecentFile {
     // 关闭 tab 时回写的阅读页码，用于「读到第 N 页」与恢复；旧数据无此字段。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_page: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_location: Option<serde_json::Value>,
 }
 
 /// Report which of the given paths still exist on disk. Pure helper kept
@@ -1839,13 +2040,16 @@ mod tests {
             id: id.to_string(),
             annotation_type: "explain".to_string(),
             text: "hello".to_string(),
-            position: AnnotationPosition {
+            position: Some(AnnotationPosition {
                 page: 1,
                 x: 10.0,
                 y: 20.0,
                 width: None,
                 height: None,
-            },
+            }),
+            anchor: None,
+            format: None,
+            file_hash: None,
             content: "content".to_string(),
             is_streaming: false,
             hidden: false,
@@ -1867,9 +2071,11 @@ mod tests {
                     file_name: "test.pdf".to_string(),
                     file_path: "/tmp/test.pdf".to_string(),
                     file_hash: "hash".to_string(),
-                    page: 1,
-                    pdf_x: 10.0,
-                    pdf_y: 20.0,
+                    format: None,
+                    location: None,
+                    page: Some(1),
+                    pdf_x: Some(10.0),
+                    pdf_y: Some(20.0),
                 },
                 text: "stash text".to_string(),
                 created_at: 1000,
@@ -1937,6 +2143,7 @@ mod tests {
                 opened_at: 1,
                 pinned: false,
                 last_page: None,
+                last_location: None,
             },
             RecentFile {
                 path: "/tmp/b.pdf".to_string(),
@@ -1944,6 +2151,7 @@ mod tests {
                 opened_at: 2,
                 pinned: false,
                 last_page: None,
+                last_location: None,
             },
         ]
     }
@@ -1996,7 +2204,9 @@ mod tests {
             id: "src-1".to_string(),
             file_hash: "hash".to_string(),
             file_name: "test.pdf".to_string(),
-            page: 1,
+            format: None,
+            location: None,
+            page: Some(1),
             clause: Some("5.2.3".to_string()),
             quote: Some("stash text".to_string()),
             pdf_y: Some(20.0),
@@ -2050,6 +2260,7 @@ mod tests {
             opened_at: 1,
             pinned: true,
             last_page: Some(47),
+            last_location: None,
         }];
         save_recent_files_to_disk(base.path(), files.clone()).unwrap();
         let loaded = load_recent_files_from_disk(base.path()).unwrap();
@@ -2806,6 +3017,31 @@ mod tests {
 
         let content = std::fs::read_to_string(&path).unwrap();
         assert_eq!(content, "new content");
+    }
+
+    #[test]
+    fn docx_archive_validation_accepts_valid_zip_and_rejects_garbage() {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        writer
+            .start_file(
+                "[Content_Types].xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        writer.write_all(b"<Types/>").unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+        validate_docx_archive(&bytes).unwrap();
+        assert!(validate_docx_archive(b"not a zip").is_err());
+    }
+
+    #[test]
+    fn supported_document_extensions_cover_markdown_and_docx() {
+        assert!(is_supported_document_path("/tmp/a.md"));
+        assert!(is_supported_document_path("/tmp/a.markdown"));
+        assert!(is_supported_document_path("/tmp/a.docx"));
+        assert!(is_supported_document_path("/tmp/a.pdf"));
+        assert!(!is_supported_document_path("/tmp/a.doc"));
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 解牛 · Jenu 是一款桌面端 AI 专业文档理解助手，目标是降低复杂内容的理解门槛。它沿着文档结构提供翻译、解读、追问与可验证引用，让读者在整体、细节与原文证据之间顺滑切换，获得“庖丁解牛”般的阅读体验。
 
-当前版本支持本地 PDF，以技术标准解读为首个落地场景；Markdown、DOCX、XLSX、PPTX 等格式属于后续扩展方向，尚未实现。
+当前版本支持本地 PDF、Markdown（`.md` / `.markdown`）与 DOCX（`.docx`），以技术标准解读为首个落地场景；XLSX、PPTX 等格式属于后续扩展方向，尚未实现。
 
 👉 [查看产品演示页](https://chqjourney.github.io/jenu/) | [下载最新版](https://github.com/ChqJourney/jenu/releases)
 
@@ -128,12 +128,13 @@ cd src-tauri && cargo test
 - 自定义标题栏：无边框窗口，集成品牌区、最近文件入口、打开 PDF / 设置与窗口控制按钮。
 - 首次启动配置向导（SetupWizard）：选平台 → 填 API Key → 测试连接（真实调用 LLM 验证）；全部平台未配置 Key 时自动弹出，设置中可重跑。
 - PDF 本地渲染、文本选区、缩放、页码跳转、连续滚动阅读模式。
+- Markdown / DOCX 只读阅读，支持目录、全文搜索、文字缩放、原生文本选区、批注与块级来源导航；Markdown 支持 GFM、KaTeX 和受控本地图片，DOCX 支持标题、自动编号、表格、图片及基本脚注，不提供 Word 编辑能力。
 - 全文搜索（Ctrl / Cmd + F，跨 text item 短语匹配，结果逐页高亮跳转）与大纲 / 目录导航。
 - 选中文本后浮动工具条：复制、批注、加入暂存、解读、翻译；批注生成紫色可拖动标记（CommentPopup，防抖保存）。
 - 翻译生成可拖动 / 隐藏 / 删除的浮层批注。
 - 解读生成蓝色标记，并在右侧面板展示可点击跳转的解读记录，支持多轮追问。
 - 自定义解读：把多个暂存片段一次性发给 LLM。
-- **解读 / 自定义解读 / 追问时启用 Agent Tools**：LLM 可通过 Function Calling 查阅当前打开的 PDF 原文，辅助验证条款引用与跨页内容；轮次上限默认 20，超限优雅收尾并提示。
+- **解读 / 自定义解读 / 追问时启用 Agent Tools**：LLM 可通过 Function Calling 查阅当前打开的 PDF / Markdown / DOCX 原文（`list_open_documents` / `read_document` / `search_in_document`），辅助验证条款引用与跨页、跨块内容；轮次上限默认 20，超限优雅收尾并提示。
 - LLM 请求经 Rust 后端代理转发：API Key 只存系统钥匙串、按平台分条目，不再暴露给 webview；多平台预设（deepseek / kimi / xiaomimimo / bailian / glm / volcengine / openrouter / openai / custom）。
 - 回答支持已验证引用：选区与文档工具生成真实来源证据，引用可跳转到对应 PDF 页码/条款位置；分享导出保留已验证来源。
 - AI 回复中的普通页码、Clause/Section、Table、Figure（含中文表/图与 Annex 编号）支持本地标题定位；重复编号提供候选，旋转页可精确定位。页码默认按 PDF 物理页解析，复合引用以明确的 PDF 页为准，印刷页经 PageLabels 换算。扫描件无文本层时明确降级到视觉截图或 OCR，不误报为无匹配。
@@ -146,7 +147,7 @@ cd src-tauri && cargo test
 
 明确未实现（已规划到后续版本）：
 
-- Markdown、DOCX、XLSX、PPTX 等更多文件格式。
+- XLSX、PPTX 等更多文件格式，以及更完整的 DOCX 版面与修订支持。
 - Clause 索引、引用追踪。
 - 术语表、测试清单生成。
 - 表格截图 + 多模态读取。

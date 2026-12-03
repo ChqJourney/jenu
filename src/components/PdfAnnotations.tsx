@@ -45,7 +45,7 @@ export default function PdfAnnotations({
     () =>
       annotations.filter(
         (a) =>
-          a.position.page === pageNum &&
+          a.position?.page === pageNum &&
           (a.fileHash === fileHash || (!a.fileHash && fileHash === ""))
       ),
     [annotations, pageNum, fileHash]
@@ -85,9 +85,9 @@ export default function PdfAnnotations({
               onMove={(dx, dy) =>
                 onUpdate(annotation.id, {
                   position: {
-                    ...annotation.position,
-                    x: annotation.position.x + dx / scale,
-                    y: annotation.position.y + dy / scale,
+                    ...annotation.position!,
+                    x: annotation.position!.x + dx / scale,
+                    y: annotation.position!.y + dy / scale,
                   },
                 })
               }

@@ -1,13 +1,22 @@
 import type { InterpretationMessage, InterpretationSession } from "./sessions";
-import type { StashItem } from "./stash";
+import { getStashFormat, getStashLocation, type StashItem } from "./stash";
+import {
+  isDocumentLocation,
+  type DocumentFormat,
+  type DocumentLocation,
+} from "./documents";
 
 export interface SourceEvidence {
   id: string;
   fileHash: string;
   fileName: string;
-  page: number;
+  format?: DocumentFormat;
+  location?: DocumentLocation;
+  /** @deprecated PDF 兼容字段，新代码请读取 location。 */
+  page?: number;
   clause?: string;
   quote?: string;
+  /** @deprecated PDF 兼容字段，新代码请读取 location。 */
   pdfY?: number;
   toolCallId?: string;
 }
@@ -36,6 +45,8 @@ export interface CitationNavigation {
   citationId?: string;
   fileHash?: string;
   fileName?: string;
+  format?: DocumentFormat;
+  location?: DocumentLocation;
   page?: number;
   printedPage?: string;
   pdfY?: number;
@@ -50,13 +61,16 @@ export function createEvidenceId(): string {
 }
 
 export function evidenceFromStash(item: StashItem): SourceEvidence {
+  const location = getStashLocation(item.source);
   return {
     id: `stash-${item.id}`,
     fileHash: item.source.fileHash,
     fileName: item.source.fileName,
-    page: item.source.page,
+    format: getStashFormat(item.source),
+    location,
+    page: location.kind === "pdf" ? location.page : undefined,
     quote: item.text,
-    pdfY: item.source.pdfY,
+    pdfY: location.kind === "pdf" ? location.pdfY : undefined,
   };
 }
 
@@ -95,14 +109,16 @@ export function collectSessionEvidence(
 }
 
 function evidenceIsWellFormed(evidence: SourceEvidence): boolean {
+  const legacyPdfValid =
+    Number.isInteger(evidence.page) &&
+    (evidence.page ?? 0) > 0 &&
+    (evidence.pdfY === undefined ||
+      (Number.isFinite(evidence.pdfY) && evidence.pdfY >= 0));
   return (
     evidence.id.length > 0 &&
     evidence.fileHash.length > 0 &&
     evidence.fileName.length > 0 &&
-    Number.isInteger(evidence.page) &&
-    evidence.page > 0 &&
-    (evidence.pdfY === undefined ||
-      (Number.isFinite(evidence.pdfY) && evidence.pdfY >= 0))
+    (isDocumentLocation(evidence.location) || legacyPdfValid)
   );
 }
 
@@ -141,6 +157,8 @@ export function citationNavigation(
     citationId: citation.evidenceId,
     fileHash: evidence?.fileHash,
     fileName: evidence?.fileName,
+    format: evidence?.format,
+    location: evidence?.location,
     page: evidence?.page,
     pdfY: evidence?.pdfY,
     verified: citation.status === "verified",

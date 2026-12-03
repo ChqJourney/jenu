@@ -166,6 +166,7 @@ async function drawAnnotations(
   embed: (png: Uint8Array) => Promise<PDFImage>
 ): Promise<void> {
   for (const annotation of printable) {
+    if (!annotation.position) continue;
     const page = getPage(annotation.position.page);
     if (!page) continue;
 

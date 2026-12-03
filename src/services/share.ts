@@ -4,6 +4,8 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { InterpretationSession } from "./sessions";
 import { error } from "./logs";
 import { stripCitationMarkers, validateMessageCitations } from "./citations";
+import { getStashLocation } from "./stash";
+import { formatDocumentLocation, pdfLocation } from "./documents";
 
 /**
  * 将会话（解读 / 自定义解读 / 自由提问）构建为可分享的结构化 Markdown：
@@ -28,7 +30,7 @@ export function buildShareMarkdown(session: InterpretationSession): string {
       .join("\n");
     const ref = i18n.t("share.sourceRef", {
       fileName: stash.source.fileName,
-      page: stash.source.page,
+      location: formatDocumentLocation(getStashLocation(stash.source)),
     });
     parts.push(`${quote}\n>\n> ${ref}`);
   }
@@ -69,9 +71,13 @@ export function buildShareMarkdown(session: InterpretationSession): string {
     if (citations.length > 0) {
       const lines = citations.map((citation, index) => {
         const evidence = citation.evidence!;
+        const evidenceLocation =
+          evidence.location ??
+          pdfLocation(evidence.page ?? 1, 0, evidence.pdfY ?? 0);
+        const formattedLocation = formatDocumentLocation(evidenceLocation);
         const location = evidence.clause
-          ? `${evidence.clause} · P.${evidence.page}`
-          : `P.${evidence.page}`;
+          ? `${evidence.clause} · ${formattedLocation}`
+          : formattedLocation;
         const quote = evidence.quote?.trim();
         return `${index + 1}. ${evidence.fileName} · ${location}${
           quote ? `\n   > ${quote.replace(/\n/g, " ")}` : ""

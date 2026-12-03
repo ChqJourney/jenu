@@ -48,7 +48,7 @@ describe("buildShareMarkdown", () => {
     const md = buildShareMarkdown(makeSession({ summary: "温升试验条件" }));
     expect(md.startsWith("# 温升试验条件\n")).toBe(true);
     expect(md).toContain(
-      "> 4.2.1 The specimen shall be conditioned.\n>\n> —— IEC 61010-1.pdf · P.3"
+      "> 4.2.1 The specimen shall be conditioned.\n>\n> —— IEC 61010-1.pdf · PDF 第 3 页"
     );
     expect(md).toContain("这是解读结果。");
   });
@@ -175,7 +175,7 @@ describe("buildShareMarkdown", () => {
     expect(md).toContain("试验要求。");
     expect(md).not.toContain("[[cite:");
     expect(md).toContain("**已验证来源**");
-    expect(md).toContain("IEC 61010-1.pdf · P.3");
+    expect(md).toContain("IEC 61010-1.pdf · PDF 第 3 页");
   });
 
   it("多片段按顺序生成多个引用块，多行文本逐行加引用前缀", () => {
@@ -188,9 +188,9 @@ describe("buildShareMarkdown", () => {
       })
     );
     expect(md).toContain("> 第一行\n> 第二行");
-    expect(md).toContain("> —— IEC 61010-1.pdf · P.3");
+    expect(md).toContain("> —— IEC 61010-1.pdf · PDF 第 3 页");
     expect(md).toContain("> 另一片段");
-    expect(md).toContain("> —— IEC 61010-1.pdf · P.7");
+    expect(md).toContain("> —— IEC 61010-1.pdf · PDF 第 7 页");
   });
 });
 

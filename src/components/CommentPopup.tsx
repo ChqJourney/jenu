@@ -35,16 +35,16 @@ export default function CommentPopup({
   const localContentRef = useRef(localContent);
   localContentRef.current = localContent;
 
-  const left = annotation.position.x * scale;
-  const top = annotation.position.y * scale;
+  const left = annotation.position!.x * scale;
+  const top = annotation.position!.y * scale;
 
   const { isDragging, handlers: dragHandlers } = useDrag({
     onMove: (dx, dy) =>
       onUpdate({
         position: {
-          ...annotation.position,
-          x: annotation.position.x + dx / scale,
-          y: annotation.position.y + dy / scale,
+          ...annotation.position!,
+          x: annotation.position!.x + dx / scale,
+          y: annotation.position!.y + dy / scale,
         },
       }),
     threshold: 2,

@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
     getPdfBytes: vi.fn((_filePath: string) =>
       Promise.resolve(new Uint8Array([1, 2, 3]))
     ),
+    getDocumentBytes: vi.fn(),
   };
 });
 
@@ -70,6 +71,7 @@ vi.mock("./pdfToolsRegistry", () => ({
   isAuthorized: mocks.isAuthorized,
   setOpenPdfNumPages: mocks.setOpenPdfNumPages,
   getPdfBytes: mocks.getPdfBytes,
+  getDocumentBytes: mocks.getDocumentBytes,
 }));
 
 describe("pdfTools", () => {
@@ -96,10 +98,25 @@ describe("pdfTools", () => {
             numPages: mocks.pdfjsNumPages,
           };
         }
+        if (hash === "hash-md") {
+          return {
+            fileHash: "hash-md",
+            fileName: "guide.md",
+            filePath: "/guide.md",
+            format: "markdown",
+          };
+        }
         return undefined;
       }
     );
-    mocks.isAuthorized.mockImplementation((hash: string) => hash === "hash-a");
+    mocks.isAuthorized.mockImplementation(
+      (hash: string) => hash === "hash-a" || hash === "hash-md"
+    );
+    mocks.getDocumentBytes.mockImplementation(() =>
+      Promise.resolve(
+        new TextEncoder().encode("# Scope\n\nA Markdown clause.\n\nMore text.")
+      )
+    );
     mocks.setOpenPdfNumPages.mockReset();
     mocks.getPdfBytes.mockImplementation((_filePath: string) =>
       Promise.resolve(new Uint8Array([1, 2, 3]))
@@ -506,6 +523,53 @@ describe("pdfTools", () => {
 
       expect(result).toContain("out of range");
       expect(images).toBeUndefined();
+    });
+  });
+
+  describe("generic document tools", () => {
+    it("lists document formats", async () => {
+      mocks.getOpenFileHashes.mockReturnValue(["hash-a", "hash-md"]);
+      const session = beginToolSession();
+      const { result } = await session.executeToolCall(
+        "list_open_documents",
+        "{}"
+      );
+      await session.dispose();
+      expect(JSON.parse(result)).toEqual([
+        { fileHash: "hash-a", fileName: "a.pdf", format: "pdf", numPages: 3 },
+        { fileHash: "hash-md", fileName: "guide.md", format: "markdown" },
+      ]);
+    });
+
+    it("reads Markdown blocks with flow evidence", async () => {
+      const session = beginToolSession();
+      const { result, evidence } = await session.executeToolCall(
+        "read_document",
+        JSON.stringify({ file_hash: "hash-md", block_index: 1 })
+      );
+      await session.dispose();
+      expect(result).toContain("A Markdown clause.");
+      expect(evidence?.[0]).toMatchObject({
+        format: "markdown",
+        location: {
+          kind: "flow",
+          start: { blockIndex: 1, offset: 0 },
+        },
+      });
+    });
+
+    it("searches Markdown and returns source ids and sections", async () => {
+      const session = beginToolSession();
+      const { result, evidence } = await session.executeToolCall(
+        "search_in_document",
+        JSON.stringify({ file_hash: "hash-md", query: "clause" })
+      );
+      await session.dispose();
+      expect(result).toContain("blockId");
+      expect(result).toContain("Scope");
+      expect(evidence).toHaveLength(1);
+      expect(evidence?.[0].location?.kind).toBe("flow");
+      expect(result).toContain(evidence?.[0].id);
     });
   });
 });

@@ -44,10 +44,14 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
     path: p.path,
     bytes: Array.from(fs.readFileSync(path.join(fixturesDir, p.fixture))),
   }));
+  const resourceBytes = Array.from(
+    fs.readFileSync(path.join(fixturesDir, "sample-doc-image.svg"))
+  );
 
   await page.addInitScript(
     ({
       pdfs,
+      resourceBytes,
       settingsOverrides,
       streamChunks,
       streamSourceCitation,
@@ -77,17 +81,24 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
         if (cmd === "plugin:dialog|open") {
           return dialogQueue.length > 0 ? dialogQueue.shift() : null;
         }
-        if (cmd === "authorize_pdf_path") return undefined;
-        if (cmd === "read_pdf_bytes") {
+        if (cmd === "authorize_pdf_path" || cmd === "authorize_document_path") {
+          return undefined;
+        }
+        if (cmd === "read_pdf_bytes" || cmd === "read_document_bytes") {
           const bytes =
             bytesByPath.get(args?.filePath as string) ?? pdfs[0].bytes;
           return new Uint8Array(bytes).buffer;
         }
-        if (cmd === "get_pdf_hash") return `hash-${args?.filePath}`;
-        if (cmd === "get_pdf_file_size") {
+        if (cmd === "get_pdf_hash" || cmd === "get_document_hash") {
+          return `hash-${args?.filePath}`;
+        }
+        if (cmd === "get_pdf_file_size" || cmd === "get_document_file_size") {
           const bytes =
             bytesByPath.get(args?.filePath as string) ?? pdfs[0].bytes;
           return bytes.length;
+        }
+        if (cmd === "read_document_resource") {
+          return new Uint8Array(resourceBytes).buffer;
         }
         if (cmd === "load_pdf_data") return { annotations: [], sessionIds: [] };
         if (cmd === "save_pdf_data") return undefined;
@@ -177,6 +188,7 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
     },
     {
       pdfs,
+      resourceBytes,
       settingsOverrides: options.settingsOverrides ?? null,
       streamChunks: options.streamChunks ?? null,
       streamSourceCitation: options.streamSourceCitation ?? false,

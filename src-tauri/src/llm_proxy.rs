@@ -358,31 +358,35 @@ pub fn builtin_tools() -> &'static [serde_json::Value] {
             serde_json::json!({
                 "type": "function",
                 "function": {
-                    "name": "list_open_pdfs",
-                    "description": "List currently open PDF files with their basic info (file name, total pages).",
+                    "name": "list_open_documents",
+                    "description": "List currently open documents with file hash, name and format (pdf, markdown or docx).",
                     "parameters": {"type": "object", "properties": {}, "required": []}
                 }
             }),
             serde_json::json!({
                 "type": "function",
                 "function": {
-                    "name": "read_pdf_page",
-                    "description": "Read the text content of a specific page from an open PDF. Page numbers start from 1.",
+                    "name": "read_document",
+                    "description": "Read text from an open document. For PDF use page_number (1-based). For Markdown/DOCX use block_id from search results, or omit it to read from the document start.",
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "file_hash": {"type": "string", "description": "PDF file identifier (from list_open_pdfs)"},
-                            "page_number": {"type": "integer", "description": "Page number, starting from 1"}
+                            "file_hash": {"type": "string", "description": "Document identifier from list_open_documents"},
+                            "page_number": {"type": "integer", "description": "PDF page number, starting from 1"},
+                            "block_id": {"type": "string", "description": "Markdown/DOCX block identifier"},
+                            "block_index": {"type": "integer", "description": "Zero-based block index when block_id is unknown"},
+                            "offset": {"type": "integer", "description": "Character offset within the block", "default": 0},
+                            "max_chars": {"type": "integer", "description": "Maximum characters to return", "default": 8000}
                         },
-                        "required": ["file_hash", "page_number"]
+                        "required": ["file_hash"]
                     }
                 }
             }),
             serde_json::json!({
                 "type": "function",
                 "function": {
-                    "name": "search_in_pdf",
-                    "description": "Search for a keyword in an open PDF, returns matching page numbers and context snippets.",
+                    "name": "search_in_document",
+                    "description": "Search for a keyword in an open PDF, Markdown or DOCX document. Returns page or block locations and context snippets.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -408,11 +412,11 @@ pub fn vision_tools() -> &'static [serde_json::Value] {
             "type": "function",
             "function": {
                 "name": "screenshot_pdf_page",
-                "description": "Capture a screenshot of a PDF page (or a region of it) as an image and attach it to the conversation for visual inspection. Use this when text extraction is insufficient, e.g. page layout, tables, figures, formulas, or stamped markings. Images consume significant tokens; prefer read_pdf_page / search_in_pdf when text suffices.",
+                "description": "Capture a screenshot of a PDF page (or a region of it) as an image and attach it to the conversation for visual inspection. Use this when text extraction is insufficient, e.g. page layout, tables, figures, formulas, or stamped markings. Images consume significant tokens; prefer read_document / search_in_document when text suffices.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "file_hash": {"type": "string", "description": "PDF file identifier (from list_open_pdfs)"},
+                        "file_hash": {"type": "string", "description": "PDF file identifier (from list_open_documents)"},
                         "page_number": {"type": "integer", "description": "Page number, starting from 1"},
                         "region": {
                             "type": "object",
@@ -1610,9 +1614,9 @@ mod tests {
             .iter()
             .map(|t| t["function"]["name"].as_str().unwrap())
             .collect();
-        assert!(names.contains(&"list_open_pdfs"));
-        assert!(names.contains(&"read_pdf_page"));
-        assert!(names.contains(&"search_in_pdf"));
+        assert!(names.contains(&"list_open_documents"));
+        assert!(names.contains(&"read_document"));
+        assert!(names.contains(&"search_in_document"));
     }
 
     #[test]
@@ -1653,7 +1657,7 @@ mod tests {
         assert_eq!(tools.len(), 2);
         assert!(names.contains(&"web_search"));
         assert!(names.contains(&"web_fetch"));
-        assert!(!names.contains(&"read_pdf_page"));
+        assert!(!names.contains(&"read_document"));
     }
 
     #[test]

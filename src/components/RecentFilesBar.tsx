@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { RecentFile, checkFilesExist } from "../services/recentFiles";
 import { getBasename, getDirname, middleEllipsize } from "../utils/path";
 import { formatRelativeTime } from "../utils/time";
+import { formatDocumentLocation } from "../services/documents";
 import Icon from "./Icon";
 import "./RecentFilesBar.css";
 
@@ -207,6 +208,8 @@ export default function RecentFilesBar({
     );
     if (file.lastPage && file.lastPage > 0) {
       parts.push(t("recentFiles.lastPage", { page: file.lastPage }));
+    } else if (file.lastLocation) {
+      parts.push(formatDocumentLocation(file.lastLocation));
     }
     return parts.join(" · ");
   };

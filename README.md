@@ -6,7 +6,7 @@
 
 Jenu is a desktop AI assistant for understanding complex professional documents. Inspired by the Chinese idea of mastering a subject by following its inherent structure, it helps readers explain difficult passages, ask questions with verified citations, and move smoothly between the big picture and source evidence.
 
-The current version supports local PDFs, with technical standards as its first use case. Markdown, DOCX, XLSX, and PPTX support is planned but not yet implemented.
+The current version supports local PDF, Markdown (`.md` / `.markdown`), and DOCX (`.docx`) documents, with technical standards as its first use case. XLSX and PPTX support is planned but not yet implemented.
 
 👉 [Product demo page](https://chqjourney.github.io/jenu/) | [Download the latest release](https://github.com/ChqJourney/jenu/releases)
 
@@ -128,12 +128,13 @@ See [TESTING.md](./TESTING.md) for details.
 - Custom title bar: frameless window with brand area, recent files, open-PDF / settings, and window controls.
 - First-run setup wizard: pick a platform → enter API key → test the connection (a real LLM call); auto-opens when no platform is configured, re-runnable from settings.
 - Local PDF rendering, text selection, zoom, page jumping, continuous scroll reading mode.
+- Read-only Markdown / DOCX viewing with outlines, search, text scaling, native text selection, annotations, and block-based source navigation. Markdown supports GFM, KaTeX, and controlled local images; DOCX supports headings, numbering, tables, images, and basic footnotes without Word-editing features.
 - Full-text search (Ctrl / Cmd + F, phrase matching across text items, per-page highlights) and outline / TOC navigation.
 - Floating toolbar on text selection: copy, comment, stash, interpret, translate; comments become draggable purple markers (debounced persistence).
 - Translations appear as draggable / hideable / deletable popup annotations.
 - Interpretations appear as blue markers, with clickable history records in the right panel and multi-turn follow-up support.
 - Custom interpretation: send multiple stashed excerpts to the LLM in one request.
-- **Agent Tools for interpretation / custom interpretation / follow-ups**: the LLM can consult the currently open PDFs via Function Calling (`list_open_pdfs` / `read_pdf_page` / `search_in_pdf`) to verify clause references and cross-page content; round limit defaults to 20 with graceful fallback.
+- **Agent Tools for interpretation / custom interpretation / follow-ups**: the LLM can consult currently open PDF / Markdown / DOCX documents via Function Calling (`list_open_documents` / `read_document` / `search_in_document`) to verify clause references and cross-page or cross-block content; round limit defaults to 20 with graceful fallback.
 - LLM requests are proxied through the Rust backend: API keys are stored per-platform in the system keychain and never exposed to the webview.
 - Verified answer citations: selections and document-tool results produce real source evidence, with navigation to the cited PDF page/clause; shared Markdown includes verified sources.
 - Plain-text page, Clause/Section, Table, and Figure references (including Chinese captions and Annex numbering) navigate to locally indexed headings, with candidate selection for duplicates and rotated-page support. Page numbers default to physical PDF indices; compound printed/PDF references use the explicit PDF page, while printed labels are mapped through PageLabels. Scanned PDFs explicitly fall back to visual screenshots or OCR instead of reporting empty text as no matches.
@@ -146,7 +147,7 @@ See [TESTING.md](./TESTING.md) for details.
 
 Deliberately not implemented yet (planned for later versions):
 
-- Additional file formats, including Markdown, DOCX, XLSX, and PPTX.
+- Additional file formats, including XLSX and PPTX; richer DOCX layout and revision support.
 - Clause indexing and reference tracking.
 - Glossary and test-checklist generation.
 - Table screenshots + multimodal reading.

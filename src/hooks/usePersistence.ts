@@ -2,13 +2,14 @@ import i18n from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Annotation,
-  createAnnotation,
+  createAnnotationAt,
   loadPdfData,
   savePdfData,
 } from "../services/annotations";
 import { showConfirm } from "../services/dialog";
 import { error, info, warn } from "../services/logs";
-import { SelectionState } from "../services/selection";
+import { getSelectionLocation, SelectionState } from "../services/selection";
+import { formatDocumentLocation } from "../services/documents";
 import {
   InterpretationMessage,
   InterpretationSession,
@@ -29,6 +30,7 @@ import {
 } from "../services/sessions";
 import {
   StashItem,
+  getStashLocation,
   addStash,
   createStashItem,
   removeStash,
@@ -720,10 +722,19 @@ export function usePersistence({
       if (name === "read_pdf_page") {
         return i18n.t("tools.callReadPage", { page: args.page_number ?? "?" });
       }
-      if (name === "search_in_pdf") {
+      if (name === "search_in_pdf" || name === "search_in_document") {
         return i18n.t("tools.callSearch", { query: args.query ?? "?" });
       }
-      if (name === "list_open_pdfs") {
+      if (name === "read_document") {
+        const location = args.page_number
+          ? i18n.t("document.pdfLocation", { page: args.page_number })
+          : (args.block_id ??
+            i18n.t("document.blockLocation", {
+              index: Number(args.block_index ?? 0) + 1,
+            }));
+        return i18n.t("tools.callReadDocument", { location });
+      }
+      if (name === "list_open_pdfs" || name === "list_open_documents") {
         return i18n.t("tools.callList");
       }
       if (name === "screenshot_pdf_page") {
@@ -780,7 +791,7 @@ export function usePersistence({
 
       // 无选区自由提问（空 sources 的 custom 会话）：没有片段可供「基于片段回答」，
       // 沿用 explain 模板会让模型以为用户忘了贴文本而拒答；改用专用 prompt——
-      // tools 开启时明确引导模型主动用 list_open_pdfs / search_in_pdf 查证当前文档，
+      // tools 开启时明确引导模型主动用 list_open_documents / search_in_document 查证当前文档，
       // tools 关闭时则声明无法访问文档、需要原文才能作答的问题引导用户开启工具或选中文本。
       const isFreeQuestion =
         sessionRef.current.action === "custom" &&
@@ -1712,33 +1723,29 @@ export function usePersistence({
       // 跟随焦点屏：分屏下在副屏选中文本时，暂存归属副屏 tab。
       if (!focusedTab) return;
 
+      const location = getSelectionLocation(selection);
+      const format = focusedTab.format ?? "pdf";
       const stashItem = createStashItem(
         {
           tabId: focusedTab.id,
           fileName: focusedTab.fileName,
           filePath: focusedTab.filePath,
           fileHash: focusedTab.fileHash,
-          page: selection.page,
-          pdfX: selection.pdfX,
-          pdfY: selection.pdfY,
+          format,
+          location,
+          page: location.kind === "pdf" ? location.page : undefined,
+          pdfX: location.kind === "pdf" ? location.pdfX : undefined,
+          pdfY: location.kind === "pdf" ? location.pdfY : undefined,
         },
         text
       );
 
       setStashes((prev) => addStash(prev, stashItem));
-      const stashAnnotation = createAnnotation(
-        "stash",
-        text,
-        selection.page,
-        selection.pdfX,
-        selection.pdfY,
-        {
-          stashId: stashItem.id,
-          width: selection.width,
-          height: selection.height,
-          fileHash: focusedTab.fileHash,
-        }
-      );
+      const stashAnnotation = createAnnotationAt("stash", text, location, {
+        stashId: stashItem.id,
+        fileHash: focusedTab.fileHash,
+        format,
+      });
       setAnnotationsByHash((prev) => {
         const fileHash = focusedTab.fileHash;
         const list = prev[fileHash] || [];
@@ -1753,17 +1760,11 @@ export function usePersistence({
     (selection: SelectionState, text: string) => {
       if (!focusedTab) return;
 
-      const commentAnnotation = createAnnotation(
+      const commentAnnotation = createAnnotationAt(
         "comment",
         text,
-        selection.page,
-        selection.pdfX,
-        selection.pdfY,
-        {
-          width: selection.width,
-          height: selection.height,
-          fileHash: focusedTab.fileHash,
-        }
+        getSelectionLocation(selection),
+        { fileHash: focusedTab.fileHash, format: focusedTab.format ?? "pdf" }
       );
       setAnnotationsByHash((prev) => {
         const fileHash = focusedTab.fileHash;
@@ -1827,7 +1828,7 @@ export function usePersistence({
         visibleStashes.map((s) => ({
           id: s.id,
           fileName: s.source.fileName,
-          page: s.source.page,
+          locationLabel: formatDocumentLocation(getStashLocation(s.source)),
           text: s.text,
         })),
         settingsRef.current.targetLanguage
@@ -1918,16 +1919,11 @@ export function usePersistence({
     ): string | null => {
       if (!focusedTab) return null;
 
-      const newAnnotation = createAnnotation(
-        action,
-        text,
-        selection.page,
-        selection.pdfX,
-        selection.pdfY,
-        {
-          fileHash: focusedTab.fileHash,
-        }
-      );
+      const location = getSelectionLocation(selection);
+      const newAnnotation = createAnnotationAt(action, text, location, {
+        fileHash: focusedTab.fileHash,
+        format: focusedTab.format ?? "pdf",
+      });
       setAnnotationsByHash((prev) => {
         const fileHash = focusedTab.fileHash;
         const list = prev[fileHash] || [];
@@ -1941,9 +1937,11 @@ export function usePersistence({
             fileName: focusedTab.fileName,
             filePath: focusedTab.filePath,
             fileHash: focusedTab.fileHash,
-            page: selection.page,
-            pdfX: selection.pdfX,
-            pdfY: selection.pdfY,
+            format: focusedTab.format ?? "pdf",
+            location,
+            page: location.kind === "pdf" ? location.page : undefined,
+            pdfX: location.kind === "pdf" ? location.pdfX : undefined,
+            pdfY: location.kind === "pdf" ? location.pdfY : undefined,
           },
           text
         );
@@ -1953,7 +1951,7 @@ export function usePersistence({
           settingsRef.current.targetLanguage,
           {
             fileName: focusedTab.fileName,
-            page: selection.page,
+            locationLabel: formatDocumentLocation(location),
             evidenceId: `stash-${sourceStash.id}`,
           }
         );

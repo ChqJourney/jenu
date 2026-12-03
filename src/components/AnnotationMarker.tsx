@@ -59,8 +59,8 @@ export default function AnnotationMarker({
   const { t } = useTranslation();
   const hasMovedRef = useRef(false);
 
-  const left = annotation.position.x * scale;
-  const top = annotation.position.y * scale;
+  const left = annotation.position!.x * scale;
+  const top = annotation.position!.y * scale;
   const isStash = annotation.type === "stash";
   const isInterpretedStash =
     isStash &&

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Annotation } from "../services/annotations";
+import { Annotation, getAnnotationLocation } from "../services/annotations";
+import { formatDocumentLocation } from "../services/documents";
 import Icon from "./Icon";
 import {
   buildSelectionPrompt,
@@ -48,16 +49,16 @@ export default function TranslatePopup({
   // over a stale `onUpdate` when the component unmounts.
   onUpdateRef.current = onUpdate;
 
-  const left = annotation.position.x * scale;
-  const top = annotation.position.y * scale;
+  const left = annotation.position!.x * scale;
+  const top = annotation.position!.y * scale;
 
   const { isDragging, handlers: dragHandlers } = useDrag({
     onMove: (dx, dy) =>
       onUpdate({
         position: {
-          ...annotation.position,
-          x: annotation.position.x + dx / scale,
-          y: annotation.position.y + dy / scale,
+          ...annotation.position!,
+          x: annotation.position!.x + dx / scale,
+          y: annotation.position!.y + dy / scale,
         },
       }),
     threshold: 2,
@@ -82,7 +83,12 @@ export default function TranslatePopup({
       "translate",
       annotation.text,
       settings.targetLanguage,
-      { fileName: fileName ?? "", page: annotation.position.page }
+      {
+        fileName: fileName ?? "",
+        locationLabel: formatDocumentLocation(
+          getAnnotationLocation(annotation)
+        ),
+      }
     );
     const messages: ChatMessage[] = [
       {

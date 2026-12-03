@@ -3,11 +3,13 @@ import {
   Annotation,
   PdfData,
   createAnnotation,
+  createAnnotationAt,
   deleteAnnotation,
   loadPdfData,
   savePdfData,
   updateAnnotation,
 } from "../services/annotations";
+import { blockLocation } from "../services/documents";
 
 const mockInvoke = vi.hoisted(() => vi.fn());
 
@@ -201,6 +203,21 @@ describe("annotations service", () => {
 
       expect(annotation.type).toBe("translate");
       expect(annotation.hidden).toBe(false);
+    });
+
+    it("creates a flow annotation without fake PDF coordinates", () => {
+      const annotation = createAnnotationAt(
+        "explain",
+        "text",
+        blockLocation({ id: "md-1", index: 4, section: "Scope" }),
+        { format: "markdown", fileHash: "hash-md" }
+      );
+      expect(annotation.anchor).toMatchObject({
+        kind: "flow",
+        start: { blockId: "md-1", blockIndex: 4 },
+      });
+      expect(annotation.position).toBeUndefined();
+      expect(annotation.format).toBe("markdown");
     });
 
     it("creates a stash annotation with optional stashId", () => {

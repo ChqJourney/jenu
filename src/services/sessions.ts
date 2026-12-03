@@ -1,7 +1,8 @@
 import i18n from "i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { error } from "./logs";
-import { StashItem } from "./stash";
+import { getStashLocation, StashItem } from "./stash";
+import { locationOrder } from "./documents";
 import { SelectionAction } from "./llm";
 import type { LlmError, TokenUsage, ToolCall } from "../types/llm";
 import type { CitationRef, SourceEvidence } from "./citations";
@@ -195,7 +196,8 @@ export function deleteSession(
 function minSourcePage(session: InterpretationSession): number {
   let min = Infinity;
   for (const stash of session.sources) {
-    if (stash.source.page < min) min = stash.source.page;
+    const order = locationOrder(getStashLocation(stash.source));
+    if (order < min) min = order;
   }
   return min;
 }

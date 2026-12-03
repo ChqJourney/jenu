@@ -4,12 +4,16 @@ import {
   getOpenFileHashes,
   getOpenPdfMeta,
   getPdfBytes,
+  getDocumentBytes,
   isAuthorized,
   setOpenPdfNumPages,
 } from "./pdfToolsRegistry";
 import { loadPdfjs } from "./pdfjs";
 import { executeWebToolCall } from "./webTools";
 import { createEvidenceId, type SourceEvidence } from "./citations";
+import { formatDocumentLocation, type DocumentModel } from "./documents";
+import { decodeMarkdownBytes, parseMarkdownDocument } from "./markdownDocument";
+import { searchFlowBlocks } from "./flowDocument";
 
 /** 截图区域：归一化坐标（0-1），原点在页面左上角。 */
 export interface ToolImageRegion {
@@ -170,6 +174,29 @@ async function renderPageImage(
  */
 export function beginToolSession(): ToolSession {
   const docs = new Map<string, LoadedDoc>();
+  const flowDocs = new Map<string, Promise<DocumentModel>>();
+
+  const loadFlowModel = (fileHash: string): Promise<DocumentModel> => {
+    const existing = flowDocs.get(fileHash);
+    if (existing) return existing;
+    const promise = (async () => {
+      if (!isAuthorized(fileHash))
+        throw new Error(`Document not open: ${fileHash}`);
+      const meta = getOpenPdfMeta(fileHash);
+      if (!meta) throw new Error(`Document metadata missing: ${fileHash}`);
+      const bytes = await getDocumentBytes(fileHash);
+      if ((meta.format ?? "pdf") === "markdown") {
+        return parseMarkdownDocument(decodeMarkdownBytes(bytes));
+      }
+      if ((meta.format ?? "pdf") === "docx") {
+        const { parseDocxDocument } = await import("./docxDocument");
+        return (await parseDocxDocument(bytes)).model;
+      }
+      throw new Error(`Not a flow document: ${fileHash}`);
+    })();
+    flowDocs.set(fileHash, promise);
+    return promise;
+  };
 
   const loadDoc = async (fileHash: string): Promise<PDFDocumentProxy> => {
     const existing = docs.get(fileHash);
@@ -245,6 +272,163 @@ export function beginToolSession(): ToolSession {
     }
 
     switch (name) {
+      case "list_open_documents": {
+        const list = getOpenFileHashes()
+          .map((hash) => getOpenPdfMeta(hash))
+          .filter((meta): meta is NonNullable<typeof meta> => Boolean(meta))
+          .map((meta) => ({
+            fileHash: meta.fileHash,
+            fileName: meta.fileName,
+            format: meta.format ?? "pdf",
+            ...(meta.numPages !== undefined ? { numPages: meta.numPages } : {}),
+          }));
+        return {
+          summary: i18n.t("tools.callList"),
+          result: JSON.stringify(list),
+        };
+      }
+
+      case "read_document": {
+        const fileHash = String(args.file_hash ?? "");
+        if (!isAuthorized(fileHash)) {
+          return {
+            summary: i18n.t("tools.callList"),
+            result: `Error: Document not open: ${fileHash}`,
+          };
+        }
+        const meta = getOpenPdfMeta(fileHash);
+        if ((meta?.format ?? "pdf") === "pdf") {
+          return executeToolCall(
+            "read_pdf_page",
+            JSON.stringify({
+              file_hash: fileHash,
+              page_number: args.page_number ?? 1,
+            })
+          );
+        }
+        try {
+          const model = await loadFlowModel(fileHash);
+          const blockId = args.block_id ? String(args.block_id) : undefined;
+          const block = blockId
+            ? model.blocks.find((candidate) => candidate.id === blockId)
+            : model.blocks[Math.max(0, Number(args.block_index ?? 0))];
+          if (!block) {
+            return {
+              summary: i18n.t("tools.callList"),
+              result: `Error: block not found: ${blockId ?? "document start"}`,
+            };
+          }
+          const requestedOffset = Number(args.offset ?? 0);
+          const requestedMaxChars = Number(args.max_chars ?? 8000);
+          const offset = Number.isFinite(requestedOffset)
+            ? Math.max(
+                0,
+                Math.min(block.text.length, Math.floor(requestedOffset))
+              )
+            : 0;
+          const maxChars = Number.isFinite(requestedMaxChars)
+            ? Math.max(200, Math.min(12000, Math.floor(requestedMaxChars)))
+            : 8000;
+          const text = block.text.slice(offset, offset + maxChars);
+          const location = {
+            kind: "flow" as const,
+            start: { blockId: block.id, blockIndex: block.index, offset },
+            end: {
+              blockId: block.id,
+              blockIndex: block.index,
+              offset: offset + text.length,
+            },
+            section: block.section,
+          };
+          const sourceId = createEvidenceId();
+          const locationLabel = formatDocumentLocation(location);
+          return {
+            summary: i18n.t("tools.callReadDocument", {
+              location: locationLabel,
+            }),
+            result:
+              `[Source: ${sourceId}]\nFile: ${meta?.fileName ?? ""}\nLocation: ${locationLabel}\nBlock: ${block.id}\n\n${text}` +
+              (offset + text.length < block.text.length
+                ? `\n... [truncated at ${offset + text.length}/${block.text.length} chars]`
+                : ""),
+            evidence: [
+              {
+                id: sourceId,
+                fileHash,
+                fileName: meta?.fileName ?? "",
+                format: meta?.format,
+                location,
+                quote: text.trim().slice(0, 240) || undefined,
+              },
+            ],
+          };
+        } catch (err) {
+          return { summary: i18n.t("tools.callList"), result: `Error: ${err}` };
+        }
+      }
+
+      case "search_in_document": {
+        const fileHash = String(args.file_hash ?? "");
+        const query = String(args.query ?? "");
+        const maxResults = Math.max(
+          1,
+          Math.min(10, Number(args.max_results ?? 5))
+        );
+        if (!isAuthorized(fileHash)) {
+          return {
+            summary: i18n.t("tools.callSearch", { query }),
+            result: `Error: Document not open: ${fileHash}`,
+          };
+        }
+        const meta = getOpenPdfMeta(fileHash);
+        if ((meta?.format ?? "pdf") === "pdf") {
+          return executeToolCall(
+            "search_in_pdf",
+            JSON.stringify({
+              file_hash: fileHash,
+              query,
+              max_results: maxResults,
+            })
+          );
+        }
+        try {
+          const model = await loadFlowModel(fileHash);
+          const matches = searchFlowBlocks(model.blocks, query, maxResults);
+          if (matches.length === 0) {
+            return {
+              summary: i18n.t("tools.callSearch", { query }),
+              result: `No matches found for "${query}".`,
+            };
+          }
+          const evidence: SourceEvidence[] = matches.map((match) => ({
+            id: createEvidenceId(),
+            fileHash,
+            fileName: meta?.fileName ?? "",
+            format: meta?.format,
+            location: match.location,
+            quote: match.snippet,
+          }));
+          return {
+            summary: i18n.t("tools.callSearch", { query }),
+            result: JSON.stringify(
+              matches.map((match, index) => ({
+                sourceId: evidence[index].id,
+                format: meta?.format,
+                blockId: match.blockId,
+                section: match.location.section,
+                snippet: match.snippet,
+              }))
+            ),
+            evidence,
+          };
+        } catch (err) {
+          return {
+            summary: i18n.t("tools.callSearch", { query }),
+            result: `Error: ${err}`,
+          };
+        }
+      }
+
       case "list_open_pdfs": {
         const hashes = getOpenFileHashes();
         const list = hashes
@@ -469,6 +653,7 @@ export function beginToolSession(): ToolSession {
         }
       }
       docs.clear();
+      flowDocs.clear();
     },
   };
 }

@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { error } from "./logs";
+import {
+  pdfLocation,
+  type DocumentFormat,
+  type DocumentLocation,
+} from "./documents";
 
 export interface AnnotationPosition {
   page: number;
@@ -13,7 +18,10 @@ export interface Annotation {
   id: string;
   type: "translate" | "explain" | "stash" | "comment";
   text: string;
-  position: AnnotationPosition;
+  /** PDF 标记与弹层展示位置；Flow 文档不保存屏幕坐标。 */
+  position?: AnnotationPosition;
+  anchor?: DocumentLocation;
+  format?: DocumentFormat;
   content: string;
   isStreaming: boolean;
   hidden?: boolean;
@@ -69,6 +77,25 @@ export async function savePdfData(
   }
 }
 
+export function getAnnotationLocation(
+  annotation: Annotation
+): DocumentLocation {
+  return (
+    annotation.anchor ??
+    pdfLocation(
+      annotation.position?.page ?? 1,
+      annotation.position?.x ?? 0,
+      annotation.position?.y ?? 0,
+      annotation.position?.width,
+      annotation.position?.height
+    )
+  );
+}
+
+export function getAnnotationFormat(annotation: Annotation): DocumentFormat {
+  return annotation.format ?? "pdf";
+}
+
 export async function authorizePdfPath(filePath: string): Promise<void> {
   if (!filePath) return;
   try {
@@ -97,6 +124,69 @@ export async function readPdfBytes(filePath: string): Promise<Uint8Array> {
   return new Uint8Array(buffer);
 }
 
+export async function authorizeDocumentPath(filePath: string): Promise<void> {
+  await invoke("authorize_document_path", { filePath });
+}
+
+export async function getDocumentHash(filePath: string): Promise<string> {
+  return invoke<string>("get_document_hash", { filePath });
+}
+
+export async function getDocumentFileSize(filePath: string): Promise<number> {
+  return invoke<number>("get_document_file_size", { filePath });
+}
+
+export async function readDocumentBytes(filePath: string): Promise<Uint8Array> {
+  const buffer = await invoke<ArrayBuffer>("read_document_bytes", { filePath });
+  return new Uint8Array(buffer);
+}
+
+export async function readDocumentResource(
+  filePath: string,
+  resourcePath: string
+): Promise<Uint8Array> {
+  const buffer = await invoke<ArrayBuffer>("read_document_resource", {
+    filePath,
+    resourcePath,
+  });
+  return new Uint8Array(buffer);
+}
+
+export function createAnnotationAt(
+  type: "translate" | "explain" | "stash" | "comment",
+  text: string,
+  anchor: DocumentLocation,
+  options?: {
+    stashId?: string;
+    fileHash?: string;
+    format?: DocumentFormat;
+  }
+): Annotation {
+  return {
+    id: crypto.randomUUID(),
+    type,
+    text,
+    anchor,
+    format: options?.format ?? (anchor.kind === "pdf" ? "pdf" : undefined),
+    position:
+      anchor.kind === "pdf"
+        ? {
+            page: anchor.page,
+            x: anchor.pdfX,
+            y: anchor.pdfY,
+            width: anchor.width,
+            height: anchor.height,
+          }
+        : undefined,
+    content: "",
+    isStreaming: type === "comment" ? false : true,
+    hidden: type === "translate" ? false : undefined,
+    createdAt: Date.now(),
+    stashId: options?.stashId,
+    fileHash: options?.fileHash,
+  };
+}
+
 export function createAnnotation(
   type: "translate" | "explain" | "stash" | "comment",
   text: string,
@@ -110,18 +200,12 @@ export function createAnnotation(
     fileHash?: string;
   }
 ): Annotation {
-  return {
-    id: crypto.randomUUID(),
+  return createAnnotationAt(
     type,
     text,
-    position: { page, x, y, width: options?.width, height: options?.height },
-    content: "",
-    isStreaming: type === "comment" ? false : true,
-    hidden: type === "translate" ? false : undefined,
-    createdAt: Date.now(),
-    stashId: options?.stashId,
-    fileHash: options?.fileHash,
-  };
+    pdfLocation(page, x, y, options?.width, options?.height),
+    { stashId: options?.stashId, fileHash: options?.fileHash, format: "pdf" }
+  );
 }
 
 export function updateAnnotation(

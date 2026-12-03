@@ -2,10 +2,10 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import PdfViewer, {
-  PdfViewerHandle,
-  PdfViewerState,
-} from "./components/PdfViewer";
+import DocumentViewer, {
+  DocumentViewerHandle,
+} from "./components/DocumentViewer";
+import type { SelectionState } from "./services/selection";
 import { HibernatedPlaceholder } from "./components/HibernatedPlaceholder";
 import SelectionToolbar from "./components/SelectionToolbar";
 import AiChatPanel from "./components/AiChatPanel";
@@ -14,7 +14,11 @@ import SettingsModal from "./components/SettingsModal";
 import ShortcutsModal from "./components/ShortcutsModal";
 import SetupWizard from "./components/SetupWizard";
 import Icon from "./components/Icon";
-import { StashItem } from "./services/stash";
+import { getStashLocation, StashItem } from "./services/stash";
+import type {
+  DocumentLocation,
+  DocumentViewerState,
+} from "./services/documents";
 import { InterpretationSession, SessionSortMode } from "./services/sessions";
 import { SelectionAction } from "./services/llm";
 import { useTabs, type HibernationContext } from "./hooks/useTabs";
@@ -177,6 +181,7 @@ function App() {
         fileHash: t.fileHash,
         fileName: t.fileName,
         filePath: t.filePath,
+        format: t.format,
       })),
       (filePath) => pdfCacheRef.current.get(filePath)
     );
@@ -206,6 +211,9 @@ function App() {
       const wasAlive = prev.some((t) => t.id === tab.id && !t.hibernated);
       if (tab.hibernated && wasAlive && tab.pageNum) {
         recentFiles.updateLastPage(tab.filePath, tab.pageNum);
+      }
+      if (tab.hibernated && wasAlive && tab.readingLocation) {
+        recentFiles.updateLastLocation(tab.filePath, tab.readingLocation);
       }
     }
     prevTabsForHibernateRef.current = tabs.tabs;
@@ -495,8 +503,8 @@ function App() {
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
-  const pdfViewerRef = useRef<PdfViewerHandle>(null);
-  const secondaryPdfViewerRef = useRef<PdfViewerHandle>(null);
+  const pdfViewerRef = useRef<DocumentViewerHandle>(null);
+  const secondaryPdfViewerRef = useRef<DocumentViewerHandle>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
 
   const [splitPct, setSplitPct] = useState(50);
@@ -787,6 +795,9 @@ function App() {
       if (tab.pageNum) {
         recentFiles.updateLastPage(tab.filePath, tab.pageNum);
       }
+      if (tab.readingLocation) {
+        recentFiles.updateLastLocation(tab.filePath, tab.readingLocation);
+      }
     }
     await persistence.flushPendingSaves();
   });
@@ -794,6 +805,9 @@ function App() {
     for (const tab of tabs.tabs) {
       if (tab.pageNum) {
         recentFiles.updateLastPage(tab.filePath, tab.pageNum);
+      }
+      if (tab.readingLocation) {
+        recentFiles.updateLastLocation(tab.filePath, tab.readingLocation);
       }
     }
     await persistence.flushPendingSaves();
@@ -835,7 +849,7 @@ function App() {
   }, []);
 
   const handleSecondaryViewerStateChange = useCallback(
-    (state: PdfViewerState) => {
+    (state: DocumentViewerState) => {
       handleViewerStateChange(state, splitView.secondaryTabId ?? undefined);
     },
     [handleViewerStateChange, splitView.secondaryTabId]
@@ -905,7 +919,9 @@ function App() {
   const handleRecentFileClick = useCallback(
     async (file: RecentFile) => {
       // 带上 lastPage，viewer 挂载后自动恢复到上次读到的页码
-      const tab = await tabs.openPdfByPath(file.path, file.lastPage);
+      const tab = file.lastLocation
+        ? await tabs.openDocumentByPath(file.path, file.lastLocation)
+        : await tabs.openPdfByPath(file.path, file.lastPage);
       if (tab) {
         recentFiles.addRecentFile(tab.filePath, tab.fileName);
       }
@@ -916,7 +932,9 @@ function App() {
   const handleOpenRecentInSplit = useCallback(
     async (file: RecentFile) => {
       const primaryId = tabs.activeTabId;
-      const tab = await tabs.openPdfByPath(file.path, file.lastPage);
+      const tab = file.lastLocation
+        ? await tabs.openDocumentByPath(file.path, file.lastLocation)
+        : await tabs.openPdfByPath(file.path, file.lastPage);
       if (!tab) return;
       recentFiles.addRecentFile(tab.filePath, tab.fileName);
       // 没有主视图，或目标就是主视图本身时无法对照，明确提示而非静默降级
@@ -975,6 +993,12 @@ function App() {
           if (closingTab.pageNum) {
             recentFiles.updateLastPage(closingTab.filePath, closingTab.pageNum);
           }
+          if (closingTab.readingLocation) {
+            recentFiles.updateLastLocation(
+              closingTab.filePath,
+              closingTab.readingLocation
+            );
+          }
         }
         // Remove the cached bytes when no other tab uses the same file path.
         const pathStillOpen = tabs.tabs.some(
@@ -1001,29 +1025,8 @@ function App() {
   );
 
   const handleSelection = useCallback(
-    (
-      tabId: string,
-      text: string,
-      page: number,
-      position: {
-        x: number;
-        y: number;
-        pdfX: number;
-        pdfY: number;
-        width?: number;
-        height?: number;
-      }
-    ) => {
-      tabs.setTabSelection(tabId, {
-        text,
-        x: position.x,
-        y: position.y,
-        pdfX: position.pdfX,
-        pdfY: position.pdfY,
-        page,
-        width: position.width,
-        height: position.height,
-      });
+    (tabId: string, selection: SelectionState) => {
+      tabs.setTabSelection(tabId, selection);
       // 在哪屏产生选区，焦点跟到哪屏：否则在副屏选中后浮动工具条
       // 仍消费主屏选区，暂存/解读会落到错误的 tab。
       if (splitView.isSplitView) {
@@ -1173,14 +1176,13 @@ function App() {
 
       // 分屏下跳转到副屏 tab 用不激活版本，避免副屏被提升为 active
       // 导致两个面板渲染同一 PDF（塌缩）。
+      const location = getStashLocation(stash.source);
       if (splitView.isSplitView && targetTab.id === splitView.secondaryTabId) {
-        tabs.gotoTabPage(targetTab.id, stash.source.page, {
-          activate: false,
-        });
+        tabs.gotoTabLocation(targetTab.id, location, { activate: false });
         setFocusedViewer("secondary");
         return;
       }
-      tabs.gotoTabPage(targetTab.id, stash.source.page);
+      tabs.gotoTabLocation(targetTab.id, location);
       if (splitView.isSplitView && targetTab.id === tabs.activeTabId) {
         setFocusedViewer("primary");
       }
@@ -1210,9 +1212,9 @@ function App() {
       const targetTab = tabs.tabs.find((t) => t.fileHash === source.fileHash);
       if (!targetTab) return;
 
-      // 当前页码已经是目标页码时，不再重复滚动，避免轻微的位置偏差也触发跳转。
-      // 分屏下仍把焦点切到对应屏，方便后续操作跟随来源文档。
-      if (targetTab.pageNum === source.page) {
+      const location = getStashLocation(source);
+      // PDF 当前页已经是目标页时保留原有不重复滚动行为。
+      if (location.kind === "pdf" && targetTab.pageNum === location.page) {
         if (
           splitView.isSplitView &&
           targetTab.id === splitView.secondaryTabId
@@ -1225,16 +1227,43 @@ function App() {
       }
 
       if (splitView.isSplitView && targetTab.id === splitView.secondaryTabId) {
-        tabs.gotoTabPage(targetTab.id, source.page, { activate: false });
+        tabs.gotoTabLocation(targetTab.id, location, { activate: false });
         setFocusedViewer("secondary");
         return;
       }
-      tabs.gotoTabPage(targetTab.id, source.page);
+      tabs.gotoTabLocation(targetTab.id, location);
       if (splitView.isSplitView && targetTab.id === tabs.activeTabId) {
         setFocusedViewer("primary");
       }
     },
     [tabs, splitView.isSplitView, splitView.secondaryTabId]
+  );
+
+  const navigateToDocumentTarget = useCallback(
+    async (fileHash: string, location: DocumentLocation, fileName?: string) => {
+      const targetTab = tabs.tabs.find((tab) => tab.fileHash === fileHash);
+      if (!targetTab) {
+        await showMessage(
+          t("common.notice"),
+          fileName
+            ? t("citations.fileNotOpenNamed", { name: fileName })
+            : t("citations.fileNotOpen")
+        );
+        return;
+      }
+      const activate = !(
+        splitView.isSplitView && targetTab.id === splitView.secondaryTabId
+      );
+      tabs.gotoTabLocation(targetTab.id, location, { activate });
+      if (splitView.isSplitView) {
+        if (targetTab.id === splitView.secondaryTabId) {
+          setFocusedViewer("secondary");
+        } else if (targetTab.id === tabs.activeTabId) {
+          setFocusedViewer("primary");
+        }
+      }
+    },
+    [tabs, splitView.isSplitView, splitView.secondaryTabId, t]
   );
 
   const navigateToPdfTarget = useCallback(
@@ -1294,6 +1323,20 @@ function App() {
         (session.anchorFileHash === fileHash
           ? session.anchorFileName
           : undefined);
+      if (navigation.location) {
+        await navigateToDocumentTarget(fileHash, navigation.location, fileName);
+        return;
+      }
+      const targetFormat = tabs.tabs.find(
+        (tab) => tab.fileHash === fileHash
+      )?.format;
+      if (targetFormat && targetFormat !== "pdf") {
+        await showMessage(
+          t("common.notice"),
+          t("citations.flowNavigationUnsupported")
+        );
+        return;
+      }
       let page = navigation.page;
       let pdfY = navigation.pdfY;
       if (!page && (navigation.printedPage || navigation.reference)) {
@@ -1345,7 +1388,7 @@ function App() {
       if (!page) return;
       await navigateToPdfTarget(fileHash, page, pdfY, fileName);
     },
-    [navigateToPdfTarget, t]
+    [navigateToDocumentTarget, navigateToPdfTarget, tabs.tabs, t]
   );
 
   const handleExplainClick = useCallback(
@@ -1389,9 +1432,12 @@ function App() {
     return {
       pageNum: tabs.activeTab.pageNum,
       scale: tabs.activeTab.scale,
+      fontScale: tabs.activeTab.fontScale,
+      currentBlockId: tabs.activeTab.currentBlockId,
       scrollTop: tabs.activeTab.scrollTop,
       pendingGotoPage: tabs.activeTab.pendingGotoPage,
       pendingGotoPdfY: tabs.activeTab.pendingGotoPdfY,
+      pendingLocation: tabs.activeTab.pendingLocation,
     };
   }, [tabs.activeTab]);
 
@@ -1400,9 +1446,12 @@ function App() {
     return {
       pageNum: secondaryTab.pageNum,
       scale: secondaryTab.scale,
+      fontScale: secondaryTab.fontScale,
+      currentBlockId: secondaryTab.currentBlockId,
       scrollTop: secondaryTab.scrollTop,
       pendingGotoPage: secondaryTab.pendingGotoPage,
       pendingGotoPdfY: secondaryTab.pendingGotoPdfY,
+      pendingLocation: secondaryTab.pendingLocation,
     };
   }, [secondaryTab]);
 
@@ -1548,7 +1597,7 @@ function App() {
               style={{ flex: splitPct }}
               onMouseDown={() => setFocusedViewer("primary")}
             >
-              <PdfViewer
+              <DocumentViewer
                 key={tabs.activeTab?.id ?? "no-tab"}
                 ref={pdfViewerRef}
                 tabId={tabs.activeTab?.id}
@@ -1561,7 +1610,7 @@ function App() {
                     ? pdfCacheRef.current.get(tabs.activeTab.filePath)
                     : undefined
                 }
-                onPdfLoaded={handlePdfLoaded}
+                onDocumentLoaded={handlePdfLoaded}
                 onSelection={handleSelection}
                 initialState={activeTabInitialState}
                 onStateChange={tabs.handleViewerStateChange}
@@ -1575,6 +1624,7 @@ function App() {
                 onExplainClick={handleExplainClick}
                 onReinterpret={handleReinterpret}
                 onClearPendingGotoPage={tabs.clearTabPendingGotoPage}
+                onClearPendingLocation={tabs.clearTabPendingLocation}
                 hoverTranslate={hoverTranslateActive}
                 settings={settings}
               />
@@ -1592,7 +1642,7 @@ function App() {
               style={{ flex: 100 - splitPct }}
               onMouseDown={() => setFocusedViewer("secondary")}
             >
-              <PdfViewer
+              <DocumentViewer
                 key={splitView.secondaryTabId ?? "no-secondary"}
                 ref={secondaryPdfViewerRef}
                 tabId={splitView.secondaryTabId ?? undefined}
@@ -1605,7 +1655,7 @@ function App() {
                     ? pdfCacheRef.current.get(secondaryTab.filePath)
                     : undefined
                 }
-                onPdfLoaded={handlePdfLoaded}
+                onDocumentLoaded={handlePdfLoaded}
                 onSelection={handleSelection}
                 initialState={secondaryTabInitialState}
                 onStateChange={handleSecondaryViewerStateChange}
@@ -1617,6 +1667,7 @@ function App() {
                 onExplainClick={handleExplainClick}
                 onReinterpret={handleReinterpret}
                 onClearPendingGotoPage={tabs.clearTabPendingGotoPage}
+                onClearPendingLocation={tabs.clearTabPendingLocation}
                 hoverTranslate={hoverTranslateActive}
                 settings={settings}
               />
@@ -1676,16 +1727,17 @@ function App() {
                 className={`pdf-panel ${showOnlyLeft ? "expanded" : ""}`}
                 style={showBoth ? { width: `${layout.leftPct}%` } : { flex: 1 }}
               >
-                <PdfViewer
+                <DocumentViewer
                   ref={pdfViewerRef}
                   filePath=""
-                  onPdfLoaded={handlePdfLoaded}
+                  onDocumentLoaded={handlePdfLoaded}
                   onSelection={handleSelection}
                   onStateChange={tabs.handleViewerStateChange}
                   onAnnotationUpdate={persistence.handleAnnotationUpdate}
                   onAnnotationDelete={persistence.handleAnnotationDelete}
                   onExplainClick={handleExplainClick}
                   onClearPendingGotoPage={tabs.clearTabPendingGotoPage}
+                  onClearPendingLocation={tabs.clearTabPendingLocation}
                   hoverTranslate={hoverTranslateActive}
                   settings={settings}
                 />
@@ -1714,21 +1766,24 @@ function App() {
                       // 走现有冷启动恢复路径（useTabRestore）。
                       <HibernatedPlaceholder fileName={tab.fileName} />
                     ) : (
-                      <PdfViewer
+                      <DocumentViewer
                         ref={isActiveTab ? pdfViewerRef : undefined}
                         tabId={tab.id}
                         filePath={tab.filePath}
                         fileHash={tab.fileHash}
                         isActive={isActiveTab}
                         cachedBytes={pdfCacheRef.current.get(tab.filePath)}
-                        onPdfLoaded={handlePdfLoaded}
+                        onDocumentLoaded={handlePdfLoaded}
                         onSelection={handleSelection}
                         initialState={{
                           pageNum: tab.pageNum,
                           scale: tab.scale,
+                          fontScale: tab.fontScale,
+                          currentBlockId: tab.currentBlockId,
                           scrollTop: tab.scrollTop,
                           pendingGotoPage: tab.pendingGotoPage,
                           pendingGotoPdfY: tab.pendingGotoPdfY,
+                          pendingLocation: tab.pendingLocation,
                         }}
                         onStateChange={tabs.handleViewerStateChange}
                         annotations={
@@ -1741,6 +1796,7 @@ function App() {
                         onExplainClick={handleExplainClick}
                         onReinterpret={handleReinterpret}
                         onClearPendingGotoPage={tabs.clearTabPendingGotoPage}
+                        onClearPendingLocation={tabs.clearTabPendingLocation}
                         hoverTranslate={hoverTranslateActive}
                         settings={settings}
                       />

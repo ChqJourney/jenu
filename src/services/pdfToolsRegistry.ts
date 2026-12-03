@@ -7,11 +7,13 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import type { DocumentFormat } from "./documents";
 
 export interface OpenPdfMeta {
   fileHash: string;
   fileName: string;
   filePath: string;
+  format?: DocumentFormat;
   numPages?: number;
 }
 
@@ -29,7 +31,12 @@ const registry: Registry = {
  * Called from App.tsx whenever tabs change.
  */
 export function syncOpenPdfs(
-  tabs: { fileHash: string; fileName: string; filePath: string }[],
+  tabs: {
+    fileHash: string;
+    fileName: string;
+    filePath: string;
+    format?: DocumentFormat;
+  }[],
   getCachedBytes?: (filePath: string) => Uint8Array | undefined
 ): void {
   registry.getCachedBytes = getCachedBytes;
@@ -79,4 +86,18 @@ export async function getPdfBytes(filePath: string): Promise<Uint8Array> {
     return cached.slice();
   }
   return invoke<Uint8Array>("read_pdf_bytes", { filePath });
+}
+
+export function getOpenDocumentMeta(fileHash: string): OpenPdfMeta | undefined {
+  return getOpenPdfMeta(fileHash);
+}
+
+export async function getDocumentBytes(fileHash: string): Promise<Uint8Array> {
+  const meta = getOpenPdfMeta(fileHash);
+  if (!meta) throw new Error(`Document not open: ${fileHash}`);
+  const cached = registry.getCachedBytes?.(meta.filePath);
+  if (cached) return cached.slice();
+  const command =
+    (meta.format ?? "pdf") === "pdf" ? "read_pdf_bytes" : "read_document_bytes";
+  return invoke<Uint8Array>(command, { filePath: meta.filePath });
 }

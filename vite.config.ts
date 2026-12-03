@@ -61,6 +61,7 @@ export default defineConfig(async () => ({
           if (!match) return undefined;
           const pkg = match[1];
           if (pkg === "pdfjs-dist") return "pdfjs";
+          if (pkg === "docx-preview" || pkg === "jszip") return "docx";
           // pdf-lib 的专用依赖（pako / tslib / @pdf-lib/* 仅打印链使用，
           // @tauri-apps/api 用的是自己 vendor 的 tslib 副本，不受影响）
           if (
