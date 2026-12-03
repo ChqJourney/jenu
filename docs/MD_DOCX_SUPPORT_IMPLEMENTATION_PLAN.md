@@ -103,7 +103,7 @@ interface FlowTextPoint {
 
 - [x] Markdown mdast 块模型、标题目录与规范化文本索引。
 - [x] `MarkdownViewer` 懒加载渲染，复用 GFM / math / KaTeX 依赖，使用文档专用 sanitize。
-- [x] Flow 原生 Selection / Range 选区、跨块定位、搜索、目录和块跳转。
+- [x] Flow 与 PDF 一致的十字矩形拖选、跨块定位、搜索、目录和块跳转。
 - [x] Flow 批注标记与翻译 / 解读 / 批注浮层接入。
 - [x] Markdown 相对图片经后端受控读取；外部链接走 `open_path`，内部锚点阅读器内跳转。
 - [x] 暂存、会话、分享、最近文件和重载恢复使用章节 / 块位置。
@@ -134,7 +134,7 @@ interface FlowTextPoint {
 
 ### 阶段 4：测试、性能与文档收尾
 
-- [x] 位置迁移、Flow Range、Markdown / DOCX 解析和工具单测。
+- [x] 位置迁移、Flow 位置与矩形选区、Markdown / DOCX 解析和工具单测。
 - [x] 后端格式授权、资源目录穿越与 DOCX 限制测试。
 - [x] Markdown / DOCX E2E：打开、搜索、选区 AI、持久化、引用、分屏、休眠。
 - [x] PDF 全量回归；混合 PDF / Markdown / DOCX 会话回归。

@@ -83,3 +83,15 @@ export const markdownSanitizeSchema: Schema = {
     tspan: [...(defaultSchema.attributes?.tspan ?? []), ...svgAttributes],
   },
 };
+
+// 本地文档是不可信输入：AI 回答渲染为兼容公式保留 style，文档阅读器则必须
+// 阻止原始 HTML 通过 position/z-index 等样式覆盖整个应用窗口。
+export const markdownDocumentSanitizeSchema: Schema = {
+  ...markdownSanitizeSchema,
+  attributes: {
+    ...markdownSanitizeSchema.attributes,
+    "*": (markdownSanitizeSchema.attributes?.["*"] ?? []).filter(
+      (attribute) => attribute !== "style"
+    ),
+  },
+};

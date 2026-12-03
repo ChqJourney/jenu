@@ -788,16 +788,22 @@ async fn get_pdf_file_size(
         .map_err(|e| format!("Task failed: {}", e))?
 }
 
-fn validate_docx_archive(bytes: &[u8]) -> Result<(), String> {
-    const MAX_COMPRESSED_SIZE: u64 = 100 * 1024 * 1024;
-    const MAX_UNCOMPRESSED_SIZE: u64 = 512 * 1024 * 1024;
-    const MAX_ENTRIES: usize = 4096;
-    if bytes.len() as u64 > MAX_COMPRESSED_SIZE {
+const MAX_DOCX_COMPRESSED_SIZE: u64 = 100 * 1024 * 1024;
+const MAX_DOCX_UNCOMPRESSED_SIZE: u64 = 512 * 1024 * 1024;
+const MAX_DOCX_ENTRIES: usize = 4096;
+
+fn validate_docx_file_size(size: u64) -> Result<(), String> {
+    if size > MAX_DOCX_COMPRESSED_SIZE {
         return Err("DOCX file exceeds the 100 MB limit".into());
     }
+    Ok(())
+}
+
+fn validate_docx_archive(bytes: &[u8]) -> Result<(), String> {
+    validate_docx_file_size(bytes.len() as u64)?;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .map_err(|e| format!("Invalid or encrypted DOCX archive: {}", e))?;
-    if archive.len() > MAX_ENTRIES {
+    if archive.len() > MAX_DOCX_ENTRIES {
         return Err("DOCX archive contains too many entries".into());
     }
     let mut total_size = 0u64;
@@ -806,7 +812,7 @@ fn validate_docx_archive(bytes: &[u8]) -> Result<(), String> {
             .by_index(index)
             .map_err(|e| format!("Invalid DOCX entry: {}", e))?;
         total_size = total_size.saturating_add(entry.size());
-        if total_size > MAX_UNCOMPRESSED_SIZE {
+        if total_size > MAX_DOCX_UNCOMPRESSED_SIZE {
             return Err("DOCX uncompressed content exceeds the 512 MB limit".into());
         }
     }
@@ -823,13 +829,23 @@ async fn read_document_bytes(
     tauri::async_runtime::spawn_blocking(move || {
         let path = canonical.to_string_lossy().into_owned();
         let pre_read = snapshot_file_metadata(&path);
-        let bytes =
-            std::fs::read(&canonical).map_err(|e| format!("Failed to read document: {}", e))?;
-        if canonical
+        let is_docx = canonical
             .extension()
             .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("docx"))
-        {
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("docx"));
+        if is_docx {
+            let size = match pre_read {
+                Some(snapshot) => snapshot.size,
+                None => std::fs::metadata(&canonical)
+                    .map_err(|e| format!("Failed to stat document: {}", e))?
+                    .len(),
+            };
+            // 必须先拒绝超限文件，再读字节；否则 100 MB 上限之前就会完整分配内存。
+            validate_docx_file_size(size)?;
+        }
+        let bytes =
+            std::fs::read(&canonical).map_err(|e| format!("Failed to read document: {}", e))?;
+        if is_docx {
             validate_docx_archive(&bytes)?;
         }
         if let Some(pre_read) = pre_read {
@@ -3019,20 +3035,56 @@ mod tests {
         assert_eq!(content, "new content");
     }
 
-    #[test]
-    fn docx_archive_validation_accepts_valid_zip_and_rejects_garbage() {
+    fn make_test_docx_archive(entry_count: usize) -> Vec<u8> {
         use std::io::Write;
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        writer
-            .start_file(
-                "[Content_Types].xml",
-                zip::write::SimpleFileOptions::default(),
-            )
-            .unwrap();
-        writer.write_all(b"<Types/>").unwrap();
-        let bytes = writer.finish().unwrap().into_inner();
+        for index in 0..entry_count {
+            writer
+                .start_file(
+                    format!("entry-{index}.xml"),
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+            writer.write_all(b"<Types/>").unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn docx_archive_validation_accepts_valid_zip_and_rejects_garbage() {
+        let bytes = make_test_docx_archive(1);
         validate_docx_archive(&bytes).unwrap();
         assert!(validate_docx_archive(b"not a zip").is_err());
+    }
+
+    #[test]
+    fn docx_file_size_limit_enforces_100_mb_boundary() {
+        validate_docx_file_size(MAX_DOCX_COMPRESSED_SIZE).unwrap();
+        let error = validate_docx_file_size(MAX_DOCX_COMPRESSED_SIZE + 1).unwrap_err();
+        assert!(error.contains("100 MB"));
+    }
+
+    #[test]
+    fn docx_archive_rejects_too_many_entries() {
+        let bytes = make_test_docx_archive(MAX_DOCX_ENTRIES + 1);
+        let error = validate_docx_archive(&bytes).unwrap_err();
+        assert!(error.contains("too many entries"));
+    }
+
+    #[test]
+    fn docx_archive_rejects_excessive_declared_uncompressed_size() {
+        let mut bytes = make_test_docx_archive(1);
+        // ZIP central directory 的 uncompressed size 字段相对文件头偏移 24。
+        // 只改声明值即可测试预检，不需要真的分配/解压 512 MB。
+        let central = bytes
+            .windows(4)
+            .position(|window| window == b"PK\x01\x02")
+            .unwrap();
+        let size_offset = central + 24;
+        bytes[size_offset..size_offset + 4]
+            .copy_from_slice(&((MAX_DOCX_UNCOMPRESSED_SIZE + 1) as u32).to_le_bytes());
+        let error = validate_docx_archive(&bytes).unwrap_err();
+        assert!(error.contains("512 MB"));
     }
 
     #[test]

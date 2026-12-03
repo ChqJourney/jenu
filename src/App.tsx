@@ -920,7 +920,9 @@ function App() {
     async (file: RecentFile) => {
       // 带上 lastPage，viewer 挂载后自动恢复到上次读到的页码
       const tab = file.lastLocation
-        ? await tabs.openDocumentByPath(file.path, file.lastLocation)
+        ? await tabs.openDocumentByPath(file.path, file.lastLocation, {
+            highlight: false,
+          })
         : await tabs.openPdfByPath(file.path, file.lastPage);
       if (tab) {
         recentFiles.addRecentFile(tab.filePath, tab.fileName);
@@ -933,7 +935,9 @@ function App() {
     async (file: RecentFile) => {
       const primaryId = tabs.activeTabId;
       const tab = file.lastLocation
-        ? await tabs.openDocumentByPath(file.path, file.lastLocation)
+        ? await tabs.openDocumentByPath(file.path, file.lastLocation, {
+            highlight: false,
+          })
         : await tabs.openPdfByPath(file.path, file.lastPage);
       if (!tab) return;
       recentFiles.addRecentFile(tab.filePath, tab.fileName);
@@ -1438,6 +1442,7 @@ function App() {
       pendingGotoPage: tabs.activeTab.pendingGotoPage,
       pendingGotoPdfY: tabs.activeTab.pendingGotoPdfY,
       pendingLocation: tabs.activeTab.pendingLocation,
+      pendingLocationHighlight: tabs.activeTab.pendingLocationHighlight,
     };
   }, [tabs.activeTab]);
 
@@ -1452,6 +1457,7 @@ function App() {
       pendingGotoPage: secondaryTab.pendingGotoPage,
       pendingGotoPdfY: secondaryTab.pendingGotoPdfY,
       pendingLocation: secondaryTab.pendingLocation,
+      pendingLocationHighlight: secondaryTab.pendingLocationHighlight,
     };
   }, [secondaryTab]);
 
@@ -1784,6 +1790,8 @@ function App() {
                           pendingGotoPage: tab.pendingGotoPage,
                           pendingGotoPdfY: tab.pendingGotoPdfY,
                           pendingLocation: tab.pendingLocation,
+                          pendingLocationHighlight:
+                            tab.pendingLocationHighlight,
                         }}
                         onStateChange={tabs.handleViewerStateChange}
                         annotations={

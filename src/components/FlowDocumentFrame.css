@@ -81,6 +81,9 @@
   box-shadow: 0 0 20px rgb(70 60 45 / 7%);
   line-height: 1.72;
   overflow-wrap: anywhere;
+  cursor: crosshair;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .flow-document-content img {

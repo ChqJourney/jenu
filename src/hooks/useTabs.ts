@@ -49,6 +49,8 @@ export interface PdfTab {
   pendingGotoPage?: number;
   pendingGotoPdfY?: number;
   pendingLocation?: DocumentLocation;
+  /** 最近文件恢复为 false；目录、搜索和引用等主动跳转默认高亮。 */
+  pendingLocationHighlight?: boolean;
   /** 休眠标记：viewer 已卸载、字节缓存已释放，仅保留状态记录（唤醒走冷启动恢复）。 */
   hibernated?: boolean;
   /** 文件字节数（addTab 时经 get_pdf_file_size 取得），供内存预算记账。 */
@@ -84,7 +86,8 @@ export interface UseTabsReturn {
   openPdfByPath: (path: string, initialPage?: number) => Promise<PdfTab | null>;
   openDocumentByPath: (
     path: string,
-    initialLocation?: DocumentLocation
+    initialLocation?: DocumentLocation,
+    options?: { highlight?: boolean }
   ) => Promise<PdfTab | null>;
   handleCloseTab: (
     e: React.MouseEvent,
@@ -301,7 +304,8 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
   const addTab = useCallback(
     async (
       path: string,
-      initialTarget?: number | DocumentLocation
+      initialTarget?: number | DocumentLocation,
+      initialOptions?: { highlight?: boolean }
     ): Promise<PdfTab | null> => {
       const inFlight = pendingOpens.current.get(path);
       if (inFlight) {
@@ -391,7 +395,11 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
                   ? { pageNum: Math.floor(initialTarget) }
                   : {}),
                 ...(typeof initialTarget === "object"
-                  ? { pendingLocation: initialTarget }
+                  ? {
+                      pendingLocation: initialTarget,
+                      pendingLocationHighlight:
+                        initialOptions?.highlight !== false,
+                    }
                   : {}),
               };
               updateTabs((prev) => [
@@ -458,9 +466,10 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
   const openDocumentByPath = useCallback(
     async (
       path: string,
-      initialLocation?: DocumentLocation
+      initialLocation?: DocumentLocation,
+      options?: { highlight?: boolean }
     ): Promise<PdfTab | null> => {
-      return addTab(path, initialLocation);
+      return addTab(path, initialLocation, options);
     },
     [addTab]
   );
@@ -655,6 +664,7 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
             return {
               ...tab,
               pendingLocation: location,
+              pendingLocationHighlight: true,
               readingLocation: location,
               currentBlockId: location.start.blockId,
               scrollTop: undefined,
@@ -722,7 +732,13 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
     (tabId: string) => {
       updateTabs((prev) =>
         prev.map((tab) =>
-          tab.id === tabId ? { ...tab, pendingLocation: undefined } : tab
+          tab.id === tabId
+            ? {
+                ...tab,
+                pendingLocation: undefined,
+                pendingLocationHighlight: undefined,
+              }
+            : tab
         )
       );
     },

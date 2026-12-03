@@ -55,6 +55,34 @@ describe("CustomInterpretModal", () => {
     expect(screen.getByRole("button", { name: /取消/i })).toBeInTheDocument();
   });
 
+  it("shows the section location for Markdown and DOCX stashes", () => {
+    const stash = makeStash("stash-flow", "flow excerpt", {
+      source: makeSource({
+        fileName: "guide.md",
+        filePath: "/guide.md",
+        format: "markdown",
+        location: {
+          kind: "flow",
+          start: { blockId: "md-10-20", blockIndex: 4, offset: 0 },
+          end: { blockId: "md-10-20", blockIndex: 4, offset: 12 },
+          section: "4.2 耐热",
+        },
+        page: undefined,
+        pdfX: undefined,
+        pdfY: undefined,
+      }),
+    });
+    render(
+      <CustomInterpretModal
+        stashes={[stash]}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("guide.md · 4.2 耐热")).toBeInTheDocument();
+  });
+
   it("calls onSubmit with trimmed prompt and all stashes by default", () => {
     const onSubmit = vi.fn();
     const stashes = [makeStash("stash-1", "text")];

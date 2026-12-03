@@ -19,9 +19,10 @@ import {
   type DocumentViewerState,
 } from "../services/documents";
 import {
-  flowLocationFromRange,
   scrollToFlowLocation,
   searchFlowBlocks,
+  selectFlowBlocksInRect,
+  type FlowRect,
 } from "../services/flowDocument";
 import FlowAnnotationLayer from "./FlowAnnotationLayer";
 import Icon from "./Icon";
@@ -30,6 +31,8 @@ import "./FlowDocumentFrame.css";
 export interface FlowViewerHandle {
   goTo(location: DocumentLocation): void;
 }
+
+const CLICK_DRAG_THRESHOLD = 10;
 
 interface FlowDocumentFrameProps {
   tabId?: string;
@@ -40,6 +43,7 @@ interface FlowDocumentFrameProps {
   children: React.ReactNode;
   initialState?: DocumentViewerState & {
     pendingLocation?: DocumentLocation;
+    pendingLocationHighlight?: boolean;
   };
   onSelection?: (tabId: string, selection: SelectionState) => void;
   onStateChange?: (state: DocumentViewerState, tabId?: string) => void;
@@ -56,6 +60,7 @@ interface FlowDocumentFrameProps {
   onReinterpret?: (sessionId: string) => void;
   settings: AppSettings;
   isFocused?: boolean;
+  isActive?: boolean;
 }
 
 const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
@@ -80,6 +85,7 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
       onReinterpret,
       settings,
       isFocused = true,
+      isActive = true,
     },
     ref
   ) {
@@ -94,6 +100,11 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
       null
     );
     const [container, setContainer] = useState<HTMLDivElement | null>(null);
+    const [content, setContent] = useState<HTMLDivElement | null>(null);
+    const [dragRect, setDragRect] = useState<FlowRect | null>(null);
+    const [selectedRect, setSelectedRect] = useState<FlowRect | null>(null);
+    const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+    const suppressClickRef = useRef(false);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -111,11 +122,12 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
       (
         scrollTop?: number,
         currentBlockId?: string,
-        location?: DocumentLocation
+        location?: DocumentLocation,
+        nextFontScale = fontScale
       ) => {
         onStateChange?.(
           {
-            fontScale,
+            fontScale: nextFontScale,
             scrollTop,
             location,
             currentBlockId:
@@ -145,11 +157,11 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
     }, []);
 
     const goTo = useCallback(
-      (location: DocumentLocation) => {
+      (location: DocumentLocation, highlight = true) => {
         if (!container || location.kind !== "flow") return;
         if (scrollToFlowLocation(container, location)) {
           setActiveBlockId(location.start.blockId);
-          highlightBlock(location.start.blockId);
+          if (highlight) highlightBlock(location.start.blockId);
           reportState(container.scrollTop, location.start.blockId, location);
           if (tabId) onClearPendingLocation?.(tabId);
         }
@@ -172,8 +184,16 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
 
     useEffect(() => {
       if (!container || !initialState?.pendingLocation) return;
-      goTo(initialState.pendingLocation);
-    }, [container, goTo, initialState?.pendingLocation]);
+      goTo(
+        initialState.pendingLocation,
+        initialState.pendingLocationHighlight !== false
+      );
+    }, [
+      container,
+      goTo,
+      initialState?.pendingLocation,
+      initialState?.pendingLocationHighlight,
+    ]);
 
     useEffect(() => {
       if (!highlightedBlockId || !container) return;
@@ -189,7 +209,7 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
 
     useEffect(() => {
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (!isFocused) return;
+        if (!isFocused || !isActive) return;
         if (
           (event.ctrlKey || event.metaKey) &&
           event.key.toLowerCase() === "f"
@@ -203,7 +223,7 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
       };
       window.addEventListener("keydown", handleKeyDown);
       return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [isFocused, searchOpen]);
+    }, [isFocused, isActive, searchOpen]);
 
     useEffect(
       () => () => {
@@ -252,30 +272,85 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
       }, 120);
     };
 
-    const handleMouseUp = (event: React.MouseEvent) => {
-      if (!container || !tabId || !onSelection) return;
-      const selection = window.getSelection();
-      if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    const getMousePoint = (event: React.MouseEvent) => {
+      const rect = content?.getBoundingClientRect();
+      return {
+        x: event.clientX - (rect?.left ?? 0),
+        y: event.clientY - (rect?.top ?? 0),
+      };
+    };
+
+    const handleMouseDown = (event: React.MouseEvent) => {
+      if (
+        event.button !== 0 ||
+        !content ||
+        !content.contains(event.target as Node) ||
+        (event.target as Element).closest(".flow-annotation-layer")
+      ) {
         return;
       }
-      const range = selection.getRangeAt(0);
-      if (!container.contains(range.commonAncestorContainer)) return;
-      const text = selection.toString().trim();
-      const location = flowLocationFromRange(container, range);
-      if (!text || !location) return;
-      onSelection(tabId, {
-        text,
-        x: event.clientX,
-        y: event.clientY,
-        location,
-        format,
+      event.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      dragStartRef.current = getMousePoint(event);
+      suppressClickRef.current = false;
+      setDragRect(null);
+      setSelectedRect(null);
+    };
+
+    const handleMouseMove = (event: React.MouseEvent) => {
+      const start = dragStartRef.current;
+      if (!start) return;
+      const point = getMousePoint(event);
+      setDragRect({
+        x: Math.min(start.x, point.x),
+        y: Math.min(start.y, point.y),
+        width: Math.abs(point.x - start.x),
+        height: Math.abs(point.y - start.y),
       });
+    };
+
+    const handleMouseUp = (event: React.MouseEvent) => {
+      const start = dragStartRef.current;
+      if (!start || !content) return;
+      const point = getMousePoint(event);
+      dragStartRef.current = null;
+      setDragRect(null);
+      if (
+        Math.hypot(point.x - start.x, point.y - start.y) < CLICK_DRAG_THRESHOLD
+      ) {
+        return;
+      }
+      suppressClickRef.current = true;
+      const selection = selectFlowBlocksInRect(content, model.blocks, {
+        x: Math.min(start.x, point.x),
+        y: Math.min(start.y, point.y),
+        width: Math.abs(point.x - start.x),
+        height: Math.abs(point.y - start.y),
+      });
+      setSelectedRect(selection?.bounds ?? null);
+      if (selection?.text && tabId && onSelection) {
+        onSelection(tabId, {
+          text: selection.text,
+          x: event.clientX,
+          y: event.clientY,
+          location: selection.location,
+          format,
+        });
+      }
+    };
+
+    const handleMouseLeave = () => {
+      dragStartRef.current = null;
+      setDragRect(null);
     };
 
     const changeFontScale = (delta: number) => {
       setFontScale((current) => {
         const next = Math.min(2, Math.max(0.75, current + delta));
-        setTimeout(() => reportState(container?.scrollTop), 0);
+        setTimeout(
+          () => reportState(container?.scrollTop, undefined, undefined, next),
+          0
+        );
         return next;
       });
     };
@@ -368,14 +443,46 @@ const FlowDocumentFrame = forwardRef<FlowViewerHandle, FlowDocumentFrameProps>(
             className="flow-scroll-container"
             ref={setContainer}
             onScroll={handleScroll}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseLeave}
+            onClickCapture={(event) => {
+              if (!suppressClickRef.current) return;
+              suppressClickRef.current = false;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
             tabIndex={0}
           >
             <div
+              ref={setContent}
               className={`flow-document-content flow-${format}`}
               style={{ fontSize: `${fontScale}em` }}
             >
               {children}
+              {dragRect && (
+                <div
+                  className="flow-selection-rect document-selection-rect"
+                  style={{
+                    left: dragRect.x,
+                    top: dragRect.y,
+                    width: dragRect.width,
+                    height: dragRect.height,
+                  }}
+                />
+              )}
+              {selectedRect && (
+                <div
+                  className="flow-text-highlight document-text-highlight"
+                  style={{
+                    left: selectedRect.x,
+                    top: selectedRect.y,
+                    width: selectedRect.width,
+                    height: selectedRect.height,
+                  }}
+                />
+              )}
               <FlowAnnotationLayer
                 container={container}
                 annotations={annotations}

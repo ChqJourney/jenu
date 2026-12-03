@@ -38,6 +38,12 @@ Markdown 专属条款：设备必须通过耐热测试。
 </svg>
 `;
 fs.writeFileSync(path.join(outDir, "sample.md"), markdown);
+const anchorMarkdown = `# 同名标题\n\n${Array.from(
+  { length: 20 },
+  (_, index) =>
+    `Paragraph ${String(index + 1).padStart(2, "0")}: enough content to make the document scrollable in split view.`
+).join("\n\n")}\n\n[返回同名标题](#同名标题)\n`;
+fs.writeFileSync(path.join(outDir, "sample-anchor.md"), anchorMarkdown);
 fs.writeFileSync(
   path.join(outDir, "sample-doc-image.svg"),
   '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="40"><rect width="180" height="40" fill="#e8f0f5"/><text x="12" y="25">Local image</text></svg>'
@@ -86,4 +92,6 @@ fs.writeFileSync(
   path.join(outDir, "sample.docx"),
   await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" })
 );
-console.log("Generated sample.md, sample.docx and sample-doc-image.svg");
+console.log(
+  "Generated sample.md, sample-anchor.md, sample.docx and sample-doc-image.svg"
+);

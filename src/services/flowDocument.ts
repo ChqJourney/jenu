@@ -13,6 +13,80 @@ export interface FlowSearchMatch {
   snippet: string;
 }
 
+export interface FlowRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface FlowRectSelection {
+  text: string;
+  location: FlowLocation;
+  bounds: FlowRect;
+}
+
+export function selectFlowBlocksInRect(
+  content: HTMLElement,
+  blocks: DocumentBlock[],
+  rect: FlowRect
+): FlowRectSelection | null {
+  const contentRect = content.getBoundingClientRect();
+  const left = contentRect.left + rect.x;
+  const top = contentRect.top + rect.y;
+  const right = left + rect.width;
+  const bottom = top + rect.height;
+  const blocksById = new Map(blocks.map((block) => [block.id, block]));
+  const selected: { block: DocumentBlock; rect: DOMRect }[] = [];
+
+  for (const element of content.querySelectorAll<HTMLElement>(
+    "[data-block-id]"
+  )) {
+    const block = blocksById.get(element.dataset.blockId ?? "");
+    if (!block) continue;
+    const blockRect = element.getBoundingClientRect();
+    if (
+      blockRect.right < left ||
+      blockRect.left > right ||
+      blockRect.bottom < top ||
+      blockRect.top > bottom
+    ) {
+      continue;
+    }
+    selected.push({ block, rect: blockRect });
+  }
+  if (selected.length === 0) return null;
+
+  const first = selected[0].block;
+  const last = selected[selected.length - 1].block;
+  const minX = Math.min(...selected.map(({ rect }) => rect.left));
+  const minY = Math.min(...selected.map(({ rect }) => rect.top));
+  const maxX = Math.max(...selected.map(({ rect }) => rect.right));
+  const maxY = Math.max(...selected.map(({ rect }) => rect.bottom));
+  return {
+    text: selected
+      .map(({ block }) => block.text)
+      .join("\n")
+      .trim(),
+    location: {
+      kind: "flow",
+      start: { blockId: first.id, blockIndex: first.index, offset: 0 },
+      end: {
+        blockId: last.id,
+        blockIndex: last.index,
+        offset: last.text.length,
+      },
+      section: first.section,
+    },
+    bounds: {
+      x: minX - contentRect.left,
+      y: minY - contentRect.top,
+      width: maxX - minX,
+      height: maxY - minY,
+    },
+  };
+}
+
 function parentElement(node: Node): Element | null {
   return node instanceof Element ? node : node.parentElement;
 }

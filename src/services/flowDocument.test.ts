@@ -3,6 +3,7 @@ import {
   flowLocationFromRange,
   rangeFromFlowLocation,
   searchFlowBlocks,
+  selectFlowBlocksInRect,
 } from "./flowDocument";
 import type { DocumentBlock } from "./documents";
 
@@ -50,5 +51,48 @@ describe("flowDocument", () => {
     expect(matches[0].location.start.blockId).toBe("b0");
     expect(matches[1].location.start.offset).toBe(15);
     expect(matches[0].location.section).toBe("Scope");
+  });
+
+  it("combines all intersecting blocks into one selection and overall bounds", () => {
+    const container = makeContainer();
+    const blocks = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-block-id]")
+    );
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    blocks[0].getBoundingClientRect = () => new DOMRect(10, 20, 200, 24);
+    blocks[1].getBoundingClientRect = () => new DOMRect(10, 54, 180, 24);
+    const model: DocumentBlock[] = [
+      {
+        id: "b0",
+        index: 0,
+        kind: "paragraph",
+        text: "First paragraph",
+        section: "Scope",
+      },
+      {
+        id: "b1",
+        index: 1,
+        kind: "paragraph",
+        text: "Second paragraph",
+        section: "Scope",
+      },
+    ];
+
+    const selection = selectFlowBlocksInRect(container, model, {
+      x: 0,
+      y: 10,
+      width: 250,
+      height: 80,
+    });
+
+    expect(selection?.text).toBe("First paragraph\nSecond paragraph");
+    expect(selection?.location.start.blockId).toBe("b0");
+    expect(selection?.location.end).toEqual({
+      blockId: "b1",
+      blockIndex: 1,
+      offset: "Second paragraph".length,
+    });
+    expect(selection?.bounds).toEqual({ x: 10, y: 20, width: 200, height: 58 });
+    container.remove();
   });
 });

@@ -24,6 +24,7 @@ export interface DocumentViewerProps {
     pendingGotoPage?: number;
     pendingGotoPdfY?: number;
     pendingLocation?: DocumentLocation;
+    pendingLocationHighlight?: boolean;
   };
   onStateChange?: (state: DocumentViewerState, tabId?: string) => void;
   onClearPendingGotoPage?: (tabId: string) => void;

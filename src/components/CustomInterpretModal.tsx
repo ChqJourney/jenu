@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useModal } from "../hooks/useModal";
-import { StashItem } from "../services/stash";
+import { getStashLocation, StashItem } from "../services/stash";
+import { formatDocumentLocation } from "../services/documents";
 import IconSelect from "./IconSelect";
 import "./CustomInterpretModal.css";
 
@@ -120,7 +121,9 @@ export default function CustomInterpretModal({
                   <span className="modal-stash-source">
                     {t("stash.source", {
                       fileName: stash.source.fileName,
-                      page: stash.source.page,
+                      location: formatDocumentLocation(
+                        getStashLocation(stash.source)
+                      ),
                     })}
                   </span>
                   <span className="modal-stash-text">{text}</span>

@@ -31,6 +31,8 @@ export interface TauriMockOptions {
   pdfs: MockPdf[];
   /** load_settings 返回值的覆盖字段（前端 normalizeSettings 会与默认值合并）。 */
   settingsOverrides?: Record<string, unknown>;
+  /** 最近文件列表现值，用于冷启动阅读位置恢复。 */
+  recentFiles?: Array<Record<string, unknown>>;
   /** 提供则启用 chat_completions_stream 流式 mock。 */
   streamChunks?: string[];
   /** 从首个解读 prompt 中提取程序分配的来源 ID，返回有效结构化引用。 */
@@ -53,6 +55,7 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
       pdfs,
       resourceBytes,
       settingsOverrides,
+      recentFiles,
       streamChunks,
       streamSourceCitation,
       streamIntervalMs,
@@ -117,7 +120,7 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
           };
         }
         if (cmd === "save_settings") return undefined;
-        if (cmd === "load_recent_files") return [];
+        if (cmd === "load_recent_files") return recentFiles ?? [];
         if (cmd === "save_recent_files") return undefined;
         if (cmd === "check_files_exist") {
           const paths = (args?.paths as string[]) ?? [];
@@ -190,6 +193,7 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
       pdfs,
       resourceBytes,
       settingsOverrides: options.settingsOverrides ?? null,
+      recentFiles: options.recentFiles ?? null,
       streamChunks: options.streamChunks ?? null,
       streamSourceCitation: options.streamSourceCitation ?? false,
       streamIntervalMs: options.streamIntervalMs ?? 50,

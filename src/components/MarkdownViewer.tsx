@@ -25,7 +25,7 @@ import {
   readDocumentBytes,
   readDocumentResource,
 } from "../services/annotations";
-import { markdownSanitizeSchema } from "../services/markdownSanitize";
+import { markdownDocumentSanitizeSchema } from "../services/markdownSanitize";
 import FlowDocumentFrame, { type FlowViewerHandle } from "./FlowDocumentFrame";
 import type {
   DocumentViewerHandle,
@@ -224,8 +224,9 @@ const MarkdownViewer = forwardRef<DocumentViewerHandle, DocumentViewerProps>(
               if (!href) return;
               if (href.startsWith("#")) {
                 const anchor = decodeURIComponent(href.slice(1));
+                const viewer = event.currentTarget.closest(".flow-viewer");
                 const target = Array.from(
-                  document.querySelectorAll<HTMLElement>("[data-anchor]")
+                  viewer?.querySelectorAll<HTMLElement>("[data-anchor]") ?? []
                 ).find((element) => element.dataset.anchor === anchor);
                 target?.scrollIntoView({ block: "start" });
               } else if (/^https?:\/\//i.test(href)) {
@@ -264,7 +265,7 @@ const MarkdownViewer = forwardRef<DocumentViewerHandle, DocumentViewerProps>(
           remarkPlugins={[remarkFrontmatter, remarkGfm, remarkMath]}
           rehypePlugins={[
             rehypeRaw,
-            [rehypeSanitize, markdownSanitizeSchema],
+            [rehypeSanitize, markdownDocumentSanitizeSchema],
             rehypeKatex,
           ]}
           components={components}

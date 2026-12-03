@@ -760,7 +760,7 @@ function PdfPage({
       />
       {selectionRect && (
         <div
-          className="pdf-selection-rect"
+          className="pdf-selection-rect document-selection-rect"
           style={{
             left: selectionRect.x,
             top: selectionRect.y,
@@ -782,7 +782,7 @@ function PdfPage({
           );
           return (
             <div
-              className="pdf-text-highlight"
+              className="pdf-text-highlight document-text-highlight"
               style={{
                 left: bounds.minX,
                 top: bounds.minY,
