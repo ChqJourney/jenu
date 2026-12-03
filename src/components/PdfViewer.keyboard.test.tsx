@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import PdfViewer from "./PdfViewer";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_SETTINGS } from "../services/settings";
@@ -70,6 +70,11 @@ async function renderViewerAndWaitForPdf(isFocused?: boolean) {
     if (!input || input.disabled) {
       throw new Error("page input not ready yet");
     }
+  });
+  // 页码 commit 与键盘监听 useEffect 的注册不是同一个同步步骤；高负载 CI 下
+  // 必须刷完挂起的更新/effect，再在测试中断言前发送唯一的一次快捷键。
+  await act(async () => {
+    await Promise.resolve();
   });
   return utils;
 }

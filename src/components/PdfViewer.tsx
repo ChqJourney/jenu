@@ -623,6 +623,8 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
       jumpOpen,
       goToPreviousScreen,
       goToNextScreen,
+      setSearchActiveIndex,
+      setSearchOpen,
     ]);
 
     // Space 按住进入临时 pan 态（手型工具）：光标变 grab，左键拖拽滚动页面，
