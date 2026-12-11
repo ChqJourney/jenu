@@ -137,6 +137,26 @@ describe("MarkdownRenderer", () => {
     expect(container?.querySelector(".katex")).toBeInTheDocument();
   });
 
+  it("renders backslash-delimited inline and block math", () => {
+    const content = String.raw`行内公式 \(E=mc^2\)
+
+\[
+\frac{a}{b}
+\]`;
+    render(<MarkdownRenderer content={content} />);
+    const container = document.querySelector(".markdown-content");
+    expect(container?.querySelectorAll(".katex")).toHaveLength(2);
+    expect(container?.querySelector(".katex-display")).toBeInTheDocument();
+    const annotations = Array.from(
+      container?.querySelectorAll('annotation[encoding="application/x-tex"]') ??
+        []
+    );
+    expect(annotations.map((node) => node.textContent)).toEqual([
+      "E=mc^2",
+      "\\frac{a}{b}",
+    ]);
+  });
+
   it("renders raw SVG in a preview card", () => {
     const content = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
       <circle cx="50" cy="50" r="40" fill="red" />
@@ -156,6 +176,33 @@ describe("MarkdownRenderer", () => {
       document.querySelector(".markdown-svg-card .markdown-svg-stage rect")
     ).toBeInTheDocument();
   });
+
+  it.each([
+    {
+      name: "fenced",
+      wrap: (source: string) => `\`\`\`svg\n${source}\n\`\`\``,
+    },
+    { name: "raw", wrap: (source: string) => source },
+  ])(
+    "preserves $name SVG markup across blank lines and four-space indentation",
+    ({ wrap }) => {
+      const source = `<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 100 100">
+    <g>
+
+    <circle cx="20" cy="20" r="10" />
+    </g>
+
+    <rect x="40" y="40" width="20" height="20" />
+</svg>`;
+      render(<MarkdownRenderer content={wrap(source)} />);
+      const svg = document.querySelector(".markdown-svg-stage svg");
+      expect(svg).toBeInTheDocument();
+      expect(svg?.querySelector("g circle")).toBeInTheDocument();
+      expect(svg?.querySelector("rect")).toBeInTheDocument();
+      expect(document.querySelector(".markdown-svg-stage pre")).toBeNull();
+    }
+  );
 
   it("keeps an incomplete streaming SVG fence in source mode until closed", async () => {
     const incomplete = `\`\`\`svg

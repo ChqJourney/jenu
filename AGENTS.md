@@ -120,7 +120,7 @@ npm install
 │   │   ├── AiChatPanel.tsx            # 右侧面板（暂存区、解读记录（页码/类型徽章/LLM 摘要/范围过滤/排序下拉/会话删除）、列表态底部自由提问输入框 AskInput、流式中止）
 │   │   ├── ContextWidget.tsx          # 会话上下文用量条（数据源 activeSession.lastPromptTokens，已接入 AiChatPanel）
 │   │   ├── ReferenceCandidatesModal.tsx # 重复条款/Table/Figure 编号的页码与标题候选选择
-│   │   ├── MarkdownRenderer.tsx       # react-markdown + gfm/math/katex，自定义 sanitize schema；表格横向滚动/展开，内联与 fenced SVG 预览/源码/复制/导出/放大；公式解析失败降级纯文本
+│   │   ├── MarkdownRenderer.tsx       # react-markdown + gfm/math/katex，自定义 sanitize schema；表格横向滚动/展开，SVG 原子化保护后预览/源码/复制/导出/放大，兼容 $ / \(...\) 公式；公式解析失败降级纯文本
 │   │   ├── ThinkingIndicator.tsx      # 思考中/已思考 tokens 指示（可展开 reasoningContent）
 │   │   ├── SettingsModal.tsx          # 全局设置 Modal（左侧分页：模型设置 / 功能设置 / 系统设置 / 关于）
 │   │   ├── SetupWizard.tsx            # 首次启动配置向导（选平台 → 填 Key → 测试连接）
@@ -176,6 +176,7 @@ npm install
 │   │   └── path.ts                    # 路径工具（basename/dirname/中间省略）
 │   ├── services/                      # 业务逻辑与 Tauri 命令封装
 │   │   ├── annotations.ts             # Annotation 类型（含 "comment"）+ CRUD + 持久化调用
+│   │   ├── aiMarkdown.ts              # AI 回答渲染副本规范化：SVG 原子化保护、反斜杠公式定界符转换（跳过代码）
 │   │   ├── documents.ts               # DocumentFormat / DocumentLocation / 文档块 / 位置显示与校验
 │   │   ├── flowDocument.ts            # Flow DOM Range ↔ 块位置、搜索与块跳转
 │   │   ├── markdownDocument.ts        # Markdown mdast 块模型、目录与 UTF-8 解码

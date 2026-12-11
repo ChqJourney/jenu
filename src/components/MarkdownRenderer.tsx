@@ -10,6 +10,8 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
+import type { Root } from "mdast";
+import { normalizeAiMarkdown } from "../services/aiMarkdown";
 import { markdownSanitizeSchema } from "../services/markdownSanitize";
 import "katex/dist/katex.min.css";
 import { useModal } from "../hooks/useModal";
@@ -125,6 +127,14 @@ function serializeSvg(container: HTMLDivElement | null): string {
     : serialized.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
 }
 
+function createSvgSourcePlugin(source: string) {
+  return function remarkSvgSource() {
+    return (tree: Root) => {
+      tree.children = [{ type: "html", value: source }];
+    };
+  };
+}
+
 function SvgPreview({
   source,
   isComplete = true,
@@ -132,6 +142,10 @@ function SvgPreview({
   ...svgProps
 }: SvgPreviewProps) {
   const { t } = useTranslation();
+  const sourcePlugin = useMemo(
+    () => (source === undefined ? undefined : createSvgSourcePlugin(source)),
+    [source]
+  );
   const [mode, setMode] = useState<"preview" | "source">(
     isComplete ? "preview" : "source"
   );
@@ -158,6 +172,7 @@ function SvgPreview({
       <svg {...svgProps}>{children}</svg>
     ) : (
       <ReactMarkdown
+        remarkPlugins={sourcePlugin ? [sourcePlugin] : []}
         rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
         components={{
           svg: ({ node: _node, ...props }) => <svg {...props} />,
@@ -348,8 +363,12 @@ function MarkdownRenderer({
     () => createCitationLinksPlugin(citations, Boolean(onCitationClick)),
     [citations, onCitationClick]
   );
-  const contentRef = useRef(content);
-  contentRef.current = content;
+  const normalizedContent = useMemo(
+    () => normalizeAiMarkdown(content),
+    [content]
+  );
+  const contentRef = useRef(normalizedContent);
+  contentRef.current = normalizedContent;
   const citationByIdRef = useRef(citationById);
   citationByIdRef.current = citationById;
   const onCitationClickRef = useRef(onCitationClick);
@@ -475,7 +494,7 @@ function MarkdownRenderer({
           ]}
           components={components}
         >
-          {content}
+          {normalizedContent}
         </ReactMarkdown>
       </div>
     </MarkdownErrorBoundary>

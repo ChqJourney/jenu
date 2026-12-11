@@ -86,3 +86,55 @@ test.describe("PDF interpretation verified citation navigation", () => {
     ).toHaveCount(0);
   });
 });
+
+const RICH_SVG = `<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 100 100">
+    <g>
+
+    <circle cx="20" cy="20" r="10" />
+    </g>
+
+    <rect x="40" y="40" width="20" height="20" />
+</svg>`;
+
+test.describe("AI rich content rendering", () => {
+  test.beforeEach(async ({ page }) => {
+    await setupTauriMock(page, {
+      pdfs: [{ path: "/test/sample.pdf", fixture: "sample.pdf" }],
+      streamChunks: [
+        String.raw`行内公式 \(E=mc^2\)`,
+        RICH_SVG,
+        String.raw`
+\[
+\frac{a}{b}
+\]`,
+      ],
+      streamIntervalMs: 30,
+    });
+    await page.goto("/");
+  });
+
+  test("renders streamed SVG and backslash-delimited math", async ({
+    page,
+  }) => {
+    await page.getByTestId("open-pdf-btn").click();
+    const overlay = page.locator(".pdf-selection-overlay").first();
+    await expect(overlay).toBeVisible();
+    await page.waitForTimeout(2000);
+    await overlay.click({ position: { x: 467, y: 540 } });
+    await page
+      .locator(".selection-toolbar")
+      .getByRole("button", { name: "解读", exact: true })
+      .click();
+
+    const assistant = page.locator(
+      ".ai-chat-panel .ai-chat-message.assistant .ai-chat-content"
+    );
+    await expect(assistant.locator(".katex")).toHaveCount(2);
+    await expect(assistant.locator(".katex-display")).toHaveCount(1);
+    const diagram = assistant.locator(".markdown-svg-stage svg");
+    await expect(diagram.locator("g circle")).toBeVisible();
+    await expect(diagram.locator("rect")).toBeVisible();
+    await expect(assistant.locator(".markdown-svg-stage pre")).toHaveCount(0);
+  });
+});
