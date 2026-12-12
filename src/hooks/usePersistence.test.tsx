@@ -96,6 +96,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 // Mock confirmation dialog to always confirm in tests.
 vi.mock("../services/dialog", () => ({
   showConfirm: vi.fn(() => Promise.resolve(true)),
+  showMessage: vi.fn(() => Promise.resolve()),
 }));
 
 // Mock PDF tool session for agent-loop tests.
@@ -4319,6 +4320,66 @@ describe("usePersistence", () => {
       expect(stream).toHaveBeenCalledTimes(2);
     });
 
+    it("preserves structured fields and appends a Unicode-safe query only after a successful follow-up", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      vi.mocked(streamChatCompletion).mockImplementation(memoryStream());
+      memoryState.cards = [
+        memoryCard("session-explain", {
+          title: "结构化标题",
+          takeaway: "结构化理解",
+          topics: ["结构化主题"],
+          standardRefs: ["IEC 60335-1:2020"],
+          queries: ["原问题"],
+        }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      const prompt = "😀".repeat(301);
+      act(() => hookRef.handleFollowUp("session-explain", prompt));
+      await waitFor(() =>
+        expect(hookRef.memoryCards[0].refreshPending).toBe(true)
+      );
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        title: "结构化标题",
+        takeaway: "结构化理解",
+        topics: ["结构化主题"],
+        standardRefs: ["IEC 60335-1:2020"],
+      });
+      expect(hookRef.memoryCards[0].queries).toHaveLength(2);
+      expect(hookRef.memoryCards[0].queries[1]).toBe("😀".repeat(300));
+      expect(hookRef.sessions[0].summaryAttempted).toBe(false);
+    });
+
+    it("does not append a follow-up query when the answer fails", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      vi.mocked(streamChatCompletion).mockImplementation(async function* () {
+        yield { type: "error" as const, message: "失败" };
+      });
+      memoryState.cards = [
+        memoryCard("session-explain", { queries: ["原问题"] }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "失败的问题"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      expect(hookRef.memoryCards[0].queries).toEqual(["原问题"]);
+      expect(hookRef.memoryCards[0].refreshPending).toBe(false);
+    });
+
     it("creates a local fallback card from a plain-title model response", async () => {
       const { streamChatCompletion } = await import("../services/llm");
       const stream = vi
@@ -4399,6 +4460,11 @@ describe("usePersistence", () => {
       );
       expect(hookRef.sessions[0].summary).toBe("旧标题");
       expect(hookRef.memoryCards[0].refreshPending).toBe(true);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => hookRef.handleSessionExit(newId ?? ""));
+      expect(streamChatCompletion).toHaveBeenCalledTimes(2);
     });
 
     it("drops memory fields when disabled before summary onDone", async () => {
@@ -4520,6 +4586,152 @@ describe("usePersistence", () => {
       await waitFor(() =>
         expect(hookRef.memoryCards[0].lastUsedAt).toBeGreaterThan(0)
       );
+    });
+
+    it("uses the raw initial custom question instead of the template for recall", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const systems: string[] = [];
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const system = messages[0].content;
+          if (messages[0].role === "system" && typeof system === "string") {
+            systems.push(system);
+          }
+          yield { type: "chunk" as const, content: "回答" };
+        }
+      );
+      memoryState.cards = [
+        memoryCard("history", {
+          topics: [],
+          queries: ["热电偶如何布置"],
+          documents: [],
+        }),
+      ];
+      const tab: PdfTab = {
+        id: "tab-a",
+        filePath: "/a.pdf",
+        fileName: "a.pdf",
+        fileHash: "hash-a",
+      };
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={{
+            ...memoryProps(),
+            activeTab: tab,
+            activeTabId: tab.id,
+            focusedTab: tab,
+          }}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() =>
+        hookRef.handleCustomInterpret("热电偶如何布置", [
+          {
+            id: "stash-a",
+            text: "无关选区",
+            createdAt: 1,
+            source: {
+              tabId: tab.id,
+              filePath: tab.filePath,
+              fileName: tab.fileName,
+              fileHash: tab.fileHash!,
+              location: { kind: "pdf", page: 1, pdfX: 0, pdfY: 1 },
+            },
+          },
+        ])
+      );
+      await waitFor(() => expect(systems).toHaveLength(1));
+      expect(systems[0]).toContain("【可能相关的历史解读】");
+      expect(systems[0]).toContain("历史温升问题");
+    });
+
+    it("migrates before recall and preserves a free-question anchor", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const systems: string[] = [];
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const system = messages[0].content;
+          if (messages[0].role === "system" && typeof system === "string") {
+            systems.push(system);
+          }
+          yield { type: "chunk" as const, content: "新回答" };
+        }
+      );
+      memoryState.cards = [
+        memoryCard("session-explain", {
+          topics: [],
+          queries: ["请解读"],
+          documents: [{ fileHash: "hash-a", fileName: "a.pdf" }],
+        }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() =>
+        hookRef.setSessions([
+          {
+            ...sessionWithSummary("旧标题"),
+            action: "custom",
+            anchorFileHash: "hash-a",
+            anchorFileName: "a.pdf",
+          },
+        ])
+      );
+      let newId = "";
+      act(() => {
+        newId = hookRef.handleReinterpretSession("session-explain") ?? "";
+      });
+      expect(systems).toHaveLength(1);
+      expect(systems[0]).not.toContain("【可能相关的历史解读】");
+      expect(hookRef.sessions[0]).toMatchObject({
+        id: newId,
+        anchorFileHash: "hash-a",
+        anchorFileName: "a.pdf",
+      });
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        sessionId: newId,
+        refreshPending: true,
+      });
+    });
+
+    it("rolls back the optimistic card migration when rekey fails", async () => {
+      const { invoke } = await import("@tauri-apps/api/core");
+      vi.mocked(invoke).mockImplementation((command, args) =>
+        command === "rekey_memory"
+          ? Promise.reject(new Error("rekey failed"))
+          : mockTauriCommand(command, args)
+      );
+      const { streamChatCompletion } = await import("../services/llm");
+      vi.mocked(streamChatCompletion).mockImplementation(memoryStream());
+      const { showMessage } = await import("../services/dialog");
+      memoryState.cards = [memoryCard("session-explain")];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary("旧标题")]));
+      let newId = "";
+      act(() => {
+        newId = hookRef.handleReinterpretSession("session-explain") ?? "";
+      });
+      expect(hookRef.memoryCards[0].sessionId).toBe(newId);
+      await waitFor(() =>
+        expect(hookRef.memoryCards[0].sessionId).toBe("session-explain")
+      );
+      expect(memoryState.cards[0].sessionId).toBe("session-explain");
+      expect(hookRef.memoryCards).toHaveLength(1);
+      expect(showMessage).toHaveBeenCalledOnce();
     });
 
     it("migrates an automatic card before forced summary and clears pending on success", async () => {

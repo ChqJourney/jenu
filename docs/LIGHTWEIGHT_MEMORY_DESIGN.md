@@ -171,6 +171,8 @@ interface MemoryCard {
 → 成功写入卡片后清除 summaryPending / refreshPending
 ```
 
+每次成功回答将 `summaryAttempted` 重置为 `false`；自动退出摘要发起前同步置为 `true` 并持久化。摘要失败后保留 `summaryPending=true` 和 `summaryAttempted=true`，重复退出不再次请求；「重试生成」不受该标记限制，新的成功回答会重新开放一次自动摘要。
+
 程序关闭时不等待摘要网络请求；持久化的待处理标记在重启后原样保留，只提供「重试生成」，不在启动时静默补请求。
 
 规则：
@@ -235,10 +237,12 @@ interface StartSessionOptions {
   initialSummary?: string;
   /** 自定义解读的原始用户要求，避免从模板 prompt 复制选区原文。 */
   initialQuery?: string;
+  /** 在记忆快照与主流启动前同步迁移卡片；后端 rekey 失败时恢复原卡片。 */
+  beforeStream?: (sessionId: string) => void;
 }
 ```
 
-`handleReinterpretSession` 不再在 `startSessionFromStashes` 返回后通过 `setSessions` 补写 summary。卡片迁移模式在启动前确定；拿到新 sessionId 后在同一同步调用栈中完成卡片 rekey、旧会话删除和标记改绑，早于任何异步摘要 `onDone`。
+`handleReinterpretSession` 不再在 `startSessionFromStashes` 返回后通过 `setSessions` 补写 summary。卡片迁移模式在启动前确定；拿到新 sessionId 后通过 `beforeStream` 在同一同步调用栈中更新内存卡片并调度后端 rekey，早于记忆快照与主流启动，随后完成旧会话删除和标记改绑。后端 rekey 失败时恢复旧卡片并提示用户。
 
 普通会话删除仍删除卡片；重新解读迁移不得触发普通删除联动。
 
@@ -453,6 +457,7 @@ interface MemoryRetrievalCase {
 - 默认最多注入 2 条。
 - 同一个 Agent loop 固定使用同一个记忆快照，不在工具调用后重新召回。
 - 当前用户明确指令、当前选区和当前会话始终优先于历史卡片。
+- 注入前将卡片字段折叠为单行，并去除行首 Markdown 标题标记，避免换行和伪标题破坏记忆块结构。
 
 首版不依赖各平台不同的 tokenizer，使用**完整记忆块最多 600 个 Unicode 字符**作为可测试的硬预算，固定模板、标题、来源和换行都计入；600 tokens 只作为产品估算，不作为验收依据。
 

@@ -6,7 +6,7 @@ import {
   loadPdfData,
   savePdfData,
 } from "../services/annotations";
-import { showConfirm } from "../services/dialog";
+import { showConfirm, showMessage } from "../services/dialog";
 import { error, info, warn } from "../services/logs";
 import { getSelectionLocation, SelectionState } from "../services/selection";
 import { formatDocumentLocation } from "../services/documents";
@@ -102,6 +102,7 @@ export interface UsePersistenceProps {
 export interface StartSessionOptions {
   initialSummary?: string;
   initialQuery?: string;
+  beforeStream?: (sessionId: string) => void;
 }
 
 export interface UsePersistenceReturn {
@@ -1110,6 +1111,7 @@ export function usePersistence({
       const session = sessionsRef.current.find((item) => item.id === sessionId);
       if (
         !session?.summaryPending ||
+        session.summaryAttempted ||
         session.isStreaming ||
         !settingsRef.current.memoryEnabled
       ) {
@@ -1127,9 +1129,16 @@ export function usePersistence({
             !message.error &&
             message.content.trim()
         )?.content;
-      if (answer) void requestSessionSummary(session, answer);
+      if (answer) {
+        setSessions((sessions) =>
+          sessions.map((item) =>
+            item.id === sessionId ? { ...item, summaryAttempted: true } : item
+          )
+        );
+        void requestSessionSummary(session, answer);
+      }
     },
-    [requestSessionSummary]
+    [requestSessionSummary, setSessions]
   );
 
   const runSessionStream = useCallback(
@@ -1177,20 +1186,34 @@ export function usePersistence({
           return { prompt: "", cards: [] };
         }
         const currentSession = sessionRef.current;
+        const userMessages = currentSession.messages.filter(
+          (message) => message.role === "user"
+        );
+        const latestUser = userMessages[userMessages.length - 1];
         const query =
-          [...currentSession.messages]
-            .reverse()
-            .find((message) => message.role === "user")?.content ?? "";
+          userMessages.length > 1
+            ? (latestUser?.content ?? "")
+            : (currentSession.initialQuery ??
+              (currentSession.sources.length === 0
+                ? latestUser?.content
+                : "") ??
+              "");
         const selection = currentSession.sources
           .map((source) => source.text)
           .join("\n");
+        const fileHashes = Array.from(
+          new Set(
+            [
+              currentSession.anchorFileHash,
+              ...currentSession.sources.map((source) => source.source.fileHash),
+            ].filter((hash): hash is string => !!hash)
+          )
+        );
         const recalled = retrieveMemories(
           {
             query,
             selection,
-            fileHash:
-              currentSession.anchorFileHash ??
-              currentSession.sources[0]?.source.fileHash,
+            fileHashes,
             standardRefs: extractStandardRefs(`${query}\n${selection}`),
             currentSessionId: currentSession.id,
           },
@@ -1772,12 +1795,39 @@ export function usePersistence({
           ...current,
           summary: current.summary ?? localTitle,
           summaryPending,
+          summaryAttempted: summaryPending ? false : current.summaryAttempted,
         };
         sessionRef.current = updated;
         setSessions((sessions) =>
           sessions.map((item) => (item.id === current.id ? updated : item))
         );
         if (!summaryPending) return;
+        if (existing) {
+          const userMessages = updated.messages.filter(
+            (message) => message.role === "user" && message.content.trim()
+          );
+          const followUp =
+            userMessages.length > 1
+              ? userMessages[userMessages.length - 1].content.trim()
+              : "";
+          const query = followUp ? truncateUnicode(followUp, 300) : undefined;
+          const queries = query
+            ? [
+                ...existing.queries.filter((item) => item !== query),
+                query,
+              ].slice(-5)
+            : existing.queries;
+          void commitMemoryCard(
+            {
+              ...existing,
+              queries,
+              updatedAt: Date.now(),
+              refreshPending: true,
+            },
+            true
+          );
+          return;
+        }
         const fallback = buildFallbackMemorySummary(
           updated,
           updated.summary ?? localTitle,
@@ -2162,6 +2212,7 @@ export function usePersistence({
         });
       }
 
+      options?.beforeStream?.(sessionId);
       runSessionStream(streamingSession, messageId);
 
       return { sessionId, session: streamingSession };
@@ -2458,30 +2509,6 @@ export function usePersistence({
         pendingUserImagesRef.current.set(sessionId, usableImages);
       }
 
-      const existingMemory = memoryCardsRef.current.find(
-        (card) => card.sessionId === sessionId
-      );
-      if (
-        settingsRef.current.memoryEnabled &&
-        existingMemory &&
-        !existingMemory.userEdited
-      ) {
-        const queries = [
-          ...existingMemory.queries.filter(
-            (query) => query !== effectivePrompt
-          ),
-          effectivePrompt.slice(0, 300),
-        ].slice(-5);
-        void commitMemoryCard(
-          {
-            ...existingMemory,
-            queries,
-            updatedAt: Date.now(),
-          },
-          true
-        );
-      }
-
       setSessions((prev) => {
         // Guard against the session having been removed since we read the ref.
         if (!prev.some((s) => s.id === sessionId)) return prev;
@@ -2492,7 +2519,7 @@ export function usePersistence({
         runSessionStream(streamingSession, streamingSession.streamingMessageId);
       }
     },
-    [runSessionStream, filterUserImages, setSessions, commitMemoryCard]
+    [runSessionStream, filterUserImages, setSessions]
   );
 
   const handleInterruptSession = useCallback(
@@ -2647,34 +2674,53 @@ export function usePersistence({
         firstUser.content,
         session.sources,
         session.action ?? "explain",
-        undefined,
+        session.anchorFileHash && session.anchorFileName
+          ? {
+              fileHash: session.anchorFileHash,
+              fileName: session.anchorFileName,
+            }
+          : undefined,
         undefined,
         {
           initialSummary: session.summary,
           initialQuery: session.initialQuery,
+          beforeStream: (migratedSessionId) => {
+            if (!existingMemory) return;
+            const migrated: MemoryCard = {
+              ...existingMemory,
+              id: migratedSessionId,
+              sessionId: migratedSessionId,
+              updatedAt: Date.now(),
+              refreshPending: !existingMemory.userEdited,
+            };
+            setMemoryCards((cards) => [
+              ...cards.filter((card) => card.sessionId !== sessionId),
+              migrated,
+            ]);
+            void enqueueMemoryTask(async () => {
+              try {
+                await rekeyMemory(sessionId, migratedSessionId);
+              } catch (err) {
+                // 阻止已排队的回答收尾再次写入迁移卡，覆盖刚恢复的旧状态。
+                deletedMemoryIdsRef.current.add(migratedSessionId);
+                setMemoryCards((cards) => [
+                  ...cards.filter(
+                    (card) =>
+                      card.sessionId !== migratedSessionId &&
+                      card.sessionId !== sessionId
+                  ),
+                  existingMemory,
+                ]);
+                error(`Failed to migrate memory: ${err}`);
+                void showMessage(
+                  i18n.t("memory.migrationFailedTitle"),
+                  i18n.t("memory.migrationFailedBody")
+                ).catch(() => undefined);
+              }
+            });
+          },
         }
       );
-
-      if (existingMemory) {
-        const migrated: MemoryCard = {
-          ...existingMemory,
-          id: newSessionId,
-          sessionId: newSessionId,
-          updatedAt: Date.now(),
-          refreshPending: !existingMemory.userEdited,
-        };
-        setMemoryCards((cards) => [
-          ...cards.filter((card) => card.sessionId !== sessionId),
-          migrated,
-        ]);
-        void enqueueMemoryTask(async () => {
-          try {
-            await rekeyMemory(sessionId, newSessionId);
-          } catch (err) {
-            error(`Failed to migrate memory: ${err}`);
-          }
-        });
-      }
       setSessions((prev) => deleteSession(prev, sessionId));
       void deleteQueuedSession(sessionId);
       setAnnotationsByHash((prev) => {
@@ -2731,6 +2777,11 @@ export function usePersistence({
             )?.content
         : undefined;
       if (!session || !answer) throw new Error("No successful answer to retry");
+      setSessions((sessions) =>
+        sessions.map((item) =>
+          item.id === sessionId ? { ...item, summaryAttempted: true } : item
+        )
+      );
       const regenerated = await requestSessionSummary(session, answer);
       if (!regenerated) throw new Error("Memory regeneration failed");
     },

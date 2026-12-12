@@ -12,6 +12,7 @@ export interface MemoryRetrievalContext {
   query: string;
   selection?: string;
   fileHash?: string;
+  fileHashes?: string[];
   standardRefs?: string[];
   currentSessionId?: string;
 }
@@ -82,7 +83,9 @@ function normalizeText(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
   for (const stopWord of STOP_WORDS) {
-    normalized = normalized.split(stopWord).join(" ");
+    normalized = /^[a-z]+$/.test(stopWord)
+      ? normalized.replace(new RegExp(`\\b${stopWord}\\b`, "g"), " ")
+      : normalized.split(stopWord).join(" ");
   }
   return normalized
     .replace(/线圈|\bwinding\b/g, "绕组")
@@ -150,10 +153,13 @@ export function scoreMemoryCard(
   const scope = standardScope(currentStandards, cardStandards);
   if (!scope.allowed) return null;
 
-  const sameDocument = !!(
-    context.fileHash &&
-    card.documents.some((doc) => doc.fileHash === context.fileHash)
-  );
+  const currentFileHashes = new Set([
+    ...(context.fileHash ? [context.fileHash] : []),
+    ...(context.fileHashes ?? []),
+  ]);
+  const sameDocument =
+    currentFileHashes.size > 0 &&
+    card.documents.some((doc) => currentFileHashes.has(doc.fileHash));
   const currentStructures = extractStructureIdentifiers(
     `${context.query}\n${context.selection ?? ""}`
   );
@@ -240,14 +246,23 @@ interface RenderCard {
   takeaway: string;
 }
 
+function sanitizePromptField(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*#{1,6}\s+/, ""))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function renderCard(card: RenderCard): string {
+  const standardRefs = card.standardRefs.map(sanitizePromptField);
+  const topics = card.topics.map(sanitizePromptField);
   return [
-    `标题：${card.title}`,
-    card.standardRefs.length > 0
-      ? `标准来源：${card.standardRefs.join("、")}`
-      : "",
-    card.topics.length > 0 ? `主题：${card.topics.join("、")}` : "",
-    `历史理解：${card.takeaway}`,
+    `标题：${sanitizePromptField(card.title)}`,
+    standardRefs.length > 0 ? `标准来源：${standardRefs.join("、")}` : "",
+    topics.length > 0 ? `主题：${topics.join("、")}` : "",
+    `历史理解：${sanitizePromptField(card.takeaway)}`,
   ]
     .filter(Boolean)
     .join("\n");

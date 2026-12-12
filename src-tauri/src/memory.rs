@@ -62,7 +62,18 @@ fn valid_text_list(values: &[String], max_items: usize, max_chars: usize) -> boo
 }
 
 fn valid_standard_ref(value: &str) -> bool {
-    let normalized = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    let normalized = value
+        .chars()
+        .map(|char| match char {
+            '‐' | '‑' | '‒' | '–' | '—' | '−' => '-',
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(char as u32 - 0xfee0).unwrap_or(char),
+            _ => char,
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_uppercase();
     for publisher in [
         "AS/NZS", "ISO/IEC", "EN IEC", "GB/T", "BS EN", "ASTM", "IEEE", "IEC", "ISO", "UL", "GB",
         "EN", "DIN", "JIS",
@@ -71,24 +82,20 @@ fn valid_standard_ref(value: &str) -> bool {
             continue;
         };
         let mut parts = rest.split(':');
-        let number = parts.next().unwrap_or_default();
-        let edition = parts.next();
+        let number = parts.next().unwrap_or_default().trim();
+        let edition = parts.next().map(str::trim);
         if parts.next().is_some()
-            || !number
-                .chars()
-                .next()
-                .is_some_and(|char| char.is_ascii_digit())
-            || !number
-                .chars()
-                .all(|char| char.is_ascii_digit() || char == '.' || char == '-')
-            || number.ends_with('.')
-            || number.ends_with('-')
+            || !number.split(['.', '-']).all(|segment| {
+                !segment.is_empty() && segment.chars().all(|char| char.is_ascii_digit())
+            })
         {
             return false;
         }
-        if edition
-            .is_some_and(|year| year.len() != 4 || !year.chars().all(|char| char.is_ascii_digit()))
-        {
+        if edition.is_some_and(|year| {
+            year.len() != 4
+                || !year.chars().all(|char| char.is_ascii_digit())
+                || !(year.starts_with("19") || year.starts_with("20"))
+        }) {
             return false;
         }
         return true;
@@ -211,6 +218,7 @@ fn delete_memory_on_disk(base_dir: &Path, session_id: &str) -> Result<(), String
 }
 
 fn clear_memory_on_disk(base_dir: &Path) -> Result<(), String> {
+    load_memory_from_disk(base_dir)?;
     save_memory_to_disk(base_dir, &MemoryStore::default())
 }
 
@@ -358,6 +366,37 @@ mod tests {
             .file_name()
             .to_string_lossy()
             .starts_with("memory.json.corrupt-")));
+    }
+
+    #[test]
+    fn clear_backs_up_corrupt_file_instead_of_overwriting_it() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(memory_path(temp.path()), b"not json").unwrap();
+        assert!(clear_memory_on_disk(temp.path()).is_err());
+        assert!(!memory_path(temp.path()).exists());
+        let backup = std::fs::read_dir(temp.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("memory.json.corrupt-")
+            })
+            .unwrap();
+        assert_eq!(std::fs::read(backup).unwrap(), b"not json");
+    }
+
+    #[test]
+    fn standard_ref_validation_matches_frontend_rules() {
+        assert!(valid_standard_ref("iec 60335-1:2020"));
+        assert!(valid_standard_ref("IEC 60335–1 : 2020"));
+        assert!(valid_standard_ref("gb／t 1234.1"));
+        assert!(!valid_standard_ref("IEC 60335-1:1899"));
+        assert!(!valid_standard_ref("IEC 60335-1:2100"));
+        assert!(!valid_standard_ref("IEC 60335--1:2020"));
+        assert!(!valid_standard_ref("IEC 60335..1:2020"));
+        assert!(!valid_standard_ref("IEC 60335-:2020"));
     }
 
     #[test]

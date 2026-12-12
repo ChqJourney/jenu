@@ -586,6 +586,8 @@
     "noSearchResults": "No matching memories",
     "loadFailed": "The memory file could not be read. A backup of the original was preserved; check the logs.",
     "actionFailed": "The action failed. Please try again.",
+    "migrationFailedTitle": "Memory Migration Failed",
+    "migrationFailedBody": "The memory card could not be migrated for reinterpretation. The original card was restored. The new session works normally, but this memory will not update automatically; check the logs for details.",
     "saveFailed": "Save failed. Your edits have been preserved; please try again.",
     "editInvalid": "Check required fields, field lengths, and the topic and question limits.",
     "title": "Title",

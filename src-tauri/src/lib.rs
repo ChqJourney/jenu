@@ -1165,6 +1165,9 @@ struct InterpretationSession {
     /// 是否存在等待退出对话后生成的结构化摘要。
     #[serde(default)]
     summary_pending: bool,
+    /// 当前待处理回答是否已尝试过自动摘要，避免重复退出反复请求。
+    #[serde(default)]
+    summary_attempted: bool,
     /// 自定义解读的原始用户要求，供轻量记忆索引使用。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     initial_query: Option<String>,
@@ -2142,6 +2145,7 @@ mod tests {
             frozen_reason: None,
             summary: None,
             summary_pending: false,
+            summary_attempted: false,
             initial_query: None,
             anchor_file_hash: None,
             anchor_file_name: None,

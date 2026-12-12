@@ -103,6 +103,8 @@ export interface InterpretationSession {
   summary?: string;
   /** 有新的成功回答尚未在退出对话时完成摘要；重启后保留，不自动发起请求。 */
   summaryPending?: boolean;
+  /** 当前待处理回答已经尝试过自动摘要；阻止重复退出再次请求，手动重试不受限。 */
+  summaryAttempted?: boolean;
   /** 自定义解读的原始用户要求；避免记忆卡片从模板 prompt 复制选区原文。 */
   initialQuery?: string;
 }

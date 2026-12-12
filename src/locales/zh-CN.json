@@ -586,6 +586,8 @@
     "noSearchResults": "没有匹配的记忆",
     "loadFailed": "记忆文件读取失败，原文件已保留备份。请查看日志排查。",
     "actionFailed": "操作失败，请重试。",
+    "migrationFailedTitle": "记忆迁移失败",
+    "migrationFailedBody": "重新解读的记忆卡未能迁移，已恢复原卡片。新会话可正常使用，但不会自动更新该记忆，请查看日志排查。",
     "saveFailed": "保存失败，编辑内容已保留，请重试。",
     "editInvalid": "请检查必填项、字段长度以及主题和问题的数量限制。",
     "title": "标题",
