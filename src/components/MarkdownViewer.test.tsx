@@ -21,7 +21,12 @@ describe("MarkdownViewer", () => {
 
 <script>window.__markdownScriptExecuted = true</script>
 
-<svg class="inline-diagram" onload="window.__inlineSvgExecuted = true"><circle cx="5" cy="5" r="4" /></svg>`);
+<svg class="inline-diagram" onload="window.__inlineSvgExecuted = true">
+  <circle cx="5" cy="5" r="4" />
+  <text id="positioned-label" x="50" y="20" dx="4" dy="-2" rotate="5" text-anchor="middle" dominant-baseline="middle" style="text-anchor:end;dominant-baseline:middle;position:fixed;inset:0;fill:url(https://example.com/paint);stroke:url(#paint)">
+    Label<tspan id="positioned-tspan" dx="8" dy="3">A</tspan>
+  </text>
+</svg>`);
 
     await screen.findByText("Injected");
     expect(container.querySelector(".injected-cover")).not.toHaveAttribute(
@@ -30,6 +35,20 @@ describe("MarkdownViewer", () => {
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("svg")).not.toHaveAttribute("onload");
     expect(container.querySelector("svg circle")).toBeInTheDocument();
+    const label = container.querySelector("svg text");
+    expect(label).toHaveAttribute("dx", "4");
+    expect(label).toHaveAttribute("dy", "-2");
+    expect(label).toHaveAttribute("rotate", "5");
+    expect(label).toHaveAttribute("text-anchor", "middle");
+    expect(label).toHaveAttribute("dominant-baseline", "middle");
+    expect(label?.getAttribute("style")).toMatch(/text-anchor:\s*end/);
+    expect(label?.getAttribute("style")).toMatch(/dominant-baseline:\s*middle/);
+    expect(label?.getAttribute("style")).toMatch(/stroke:\s*url\("#paint"\)/);
+    expect(label?.getAttribute("style")).not.toContain("position");
+    expect(label?.getAttribute("style")).not.toContain("inset");
+    expect(label?.getAttribute("style")).not.toContain("https://");
+    expect(container.querySelector("svg tspan")).toHaveAttribute("dx", "8");
+    expect(container.querySelector("svg tspan")).toHaveAttribute("dy", "3");
   });
 
   it("resolves internal anchors only inside the clicked viewer", async () => {

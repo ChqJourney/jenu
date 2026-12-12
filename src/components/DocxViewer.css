@@ -1,19 +1,18 @@
+.flow-document-content.flow-docx {
+  width: max-content;
+  min-width: min(860px, calc(100% - 80px));
+  line-height: normal;
+  overflow-wrap: normal;
+}
+
 .docx-rendered-document {
-  max-width: 100%;
-  overflow: hidden;
+  max-width: none;
+  overflow: visible;
 }
 
 .flow-docx .docx-rendered-document section,
 .flow-docx .docx-rendered-document article {
-  max-width: 100%;
-}
-
-.flow-docx .docx-rendered-document p {
-  margin: 0.55em 0;
-}
-
-.flow-docx .docx-rendered-document table {
-  max-width: 100%;
+  max-width: none;
 }
 
 .flow-docx .docx-rendered-document a {

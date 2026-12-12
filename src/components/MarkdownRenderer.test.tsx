@@ -167,6 +167,21 @@ describe("MarkdownRenderer", () => {
     expect(card?.querySelector("svg circle")).toBeInTheDocument();
   });
 
+  it("preserves SVG text positioning attributes", () => {
+    const content = `<svg viewBox="0 0 200 60" xmlns="http://www.w3.org/2000/svg">
+      <text x="100" y="30" dx="4" dy="-2" rotate="5" text-anchor="middle" dominant-baseline="middle">Label<tspan dx="8" dy="3">A</tspan></text>
+    </svg>`;
+    render(<MarkdownRenderer content={content} />);
+    const text = document.querySelector(".markdown-svg-stage text");
+    expect(text).toHaveAttribute("dx", "4");
+    expect(text).toHaveAttribute("dy", "-2");
+    expect(text).toHaveAttribute("rotate", "5");
+    expect(text).toHaveAttribute("text-anchor", "middle");
+    expect(text).toHaveAttribute("dominant-baseline", "middle");
+    expect(text?.querySelector("tspan")).toHaveAttribute("dx", "8");
+    expect(text?.querySelector("tspan")).toHaveAttribute("dy", "3");
+  });
+
   it("renders a closed SVG fence as a preview", () => {
     const content = `\`\`\`svg
 <svg viewBox="0 0 100 100"><rect width="100" height="100" /></svg>

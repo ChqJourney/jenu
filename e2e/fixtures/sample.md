@@ -28,4 +28,5 @@ Markdown 专属条款：设备必须通过耐热测试。
 <svg class="inline-diagram" viewBox="0 0 120 40" width="120" height="40" onload="window.__inlineSvgExecuted = true">
   <rect x="0" y="0" width="120" height="40" fill="#e8f0f5" />
   <circle cx="20" cy="20" r="10" fill="#4d83aa" />
+  <text x="100" y="20" text-anchor="middle" dominant-baseline="middle" style="alignment-baseline:middle">OK</text>
 </svg>

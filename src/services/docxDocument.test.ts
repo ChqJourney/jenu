@@ -1,7 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { buildDocxModel, sanitizeDocxDom } from "./docxDocument";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  buildDocxModel,
+  parseDocxDocument,
+  sanitizeDocxDom,
+} from "./docxDocument";
+
+const mocks = vi.hoisted(() => ({ renderAsync: vi.fn() }));
+vi.mock("docx-preview", () => ({ renderAsync: mocks.renderAsync }));
 
 describe("docxDocument", () => {
+  beforeEach(() => {
+    mocks.renderAsync.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("loads embedded fonts and calculates Word tab stops", async () => {
+    await parseDocxDocument(new Uint8Array([1, 2, 3]));
+    expect(mocks.renderAsync).toHaveBeenCalledWith(
+      new Uint8Array([1, 2, 3]),
+      expect.any(HTMLDivElement),
+      expect.any(HTMLDivElement),
+      expect.objectContaining({ ignoreFonts: false, experimental: true })
+    );
+  });
+
   it("builds heading, paragraph and table blocks with stable ids", () => {
     const root = document.createElement("div");
     root.innerHTML = `

@@ -100,6 +100,18 @@ test.describe("Markdown document", () => {
     await expect(inlineSvg).toBeVisible();
     await expect(inlineSvg.locator("circle")).toBeVisible();
     await expect(inlineSvg).not.toHaveAttribute("onload");
+    const inlineText = inlineSvg.locator("text");
+    await expect(inlineText).toHaveAttribute("text-anchor", "middle");
+    await expect(inlineText).toHaveAttribute("dominant-baseline", "middle");
+    const textLayout = await inlineText.evaluate((element) => {
+      const box = element.getBBox();
+      return {
+        centerX: box.x + box.width / 2,
+        alignmentBaseline: getComputedStyle(element).alignmentBaseline,
+      };
+    });
+    expect(textLayout.centerX).toBeCloseTo(100, 0);
+    expect(textLayout.alignmentBaseline).toBe("middle");
 
     await page.getByLabel("搜索（Ctrl/Cmd+F）").click();
     const searchInput = page.getByLabel("搜索文档内容");
@@ -249,6 +261,24 @@ test.describe("DOCX document", () => {
       .getByRole("button", { name: "解读", exact: true })
       .click();
     await expectVerifiedCitationJump(page, "DOCX 专属条款");
+  });
+
+  test("preserves DOCX page and table layout styles", async ({ page }) => {
+    await page.getByTestId("open-pdf-btn").click();
+    const viewer = page.locator(".flow-docx");
+    await expect(viewer.locator("table")).toBeVisible();
+
+    await expect(viewer.locator("section.docx")).toHaveCSS("max-width", "none");
+    await expect(viewer.locator("td").first()).toHaveCSS("padding", "0px");
+    await expect(viewer.locator("td").first()).toHaveCSS(
+      "border-top-width",
+      "0px"
+    );
+    await expect(viewer.locator("td p").first()).toHaveCSS("margin", "0px");
+    await expect(viewer.locator(".docx-rendered-document")).toHaveCSS(
+      "overflow",
+      "visible"
+    );
   });
 });
 

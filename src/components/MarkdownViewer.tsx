@@ -25,7 +25,10 @@ import {
   readDocumentBytes,
   readDocumentResource,
 } from "../services/annotations";
-import { markdownDocumentSanitizeSchema } from "../services/markdownSanitize";
+import {
+  markdownSanitizeSchema,
+  rehypeSanitizeSvgStyles,
+} from "../services/markdownSanitize";
 import FlowDocumentFrame, { type FlowViewerHandle } from "./FlowDocumentFrame";
 import type {
   DocumentViewerHandle,
@@ -265,7 +268,8 @@ const MarkdownViewer = forwardRef<DocumentViewerHandle, DocumentViewerProps>(
           remarkPlugins={[remarkFrontmatter, remarkGfm, remarkMath]}
           rehypePlugins={[
             rehypeRaw,
-            [rehypeSanitize, markdownDocumentSanitizeSchema],
+            rehypeSanitizeSvgStyles,
+            [rehypeSanitize, markdownSanitizeSchema],
             rehypeKatex,
           ]}
           components={components}

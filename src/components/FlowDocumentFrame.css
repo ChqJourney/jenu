@@ -114,13 +114,13 @@
   white-space: pre-wrap;
 }
 
-.flow-document-content table {
+.flow-markdown table {
   border-collapse: collapse;
   width: 100%;
   margin: 1em 0;
 }
-.flow-document-content th,
-.flow-document-content td {
+.flow-markdown th,
+.flow-markdown td {
   border: 1px solid #d7d2ca;
   padding: 6px 9px;
 }
