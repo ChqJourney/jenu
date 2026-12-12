@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import i18n from "i18next";
 import { error as logError, info } from "../services/logs";
 import { showMessage } from "../services/dialog";
@@ -7,6 +6,7 @@ import { SelectionState } from "../services/selection";
 import {
   authorizeDocumentPath,
   authorizePdfPath,
+  chooseDocumentPath,
   getDocumentFileSize,
   getDocumentHash,
   getPdfFileSize,
@@ -305,7 +305,7 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
     async (
       path: string,
       initialTarget?: number | DocumentLocation,
-      initialOptions?: { highlight?: boolean }
+      initialOptions?: { highlight?: boolean; authorized?: boolean }
     ): Promise<PdfTab | null> => {
       const inFlight = pendingOpens.current.get(path);
       if (inFlight) {
@@ -329,10 +329,12 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
 
           const format = detectDocumentFormat(path);
           if (!format) throw new Error(`Unsupported document: ${path}`);
-          if (format === "pdf") {
-            await authorizePdfPath(path);
-          } else {
-            await authorizeDocumentPath(path);
+          if (!initialOptions?.authorized) {
+            const authorized =
+              format === "pdf"
+                ? await authorizePdfPath(path)
+                : await authorizeDocumentPath(path);
+            if (authorized === false) return null;
           }
           const bytes =
             format === "pdf"
@@ -442,21 +444,9 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
 
   const handleOpenPdf = useCallback(async (): Promise<PdfTab | null> => {
     try {
-      const selected = await open({
-        multiple: false,
-        directory: false,
-        filters: [
-          {
-            name: "Documents",
-            extensions: ["pdf", "md", "markdown", "docx"],
-          },
-        ],
-      });
-
-      if (!selected) return null;
-
-      const path = Array.isArray(selected) ? selected[0] : selected;
-      return await addTab(path);
+      const path = await chooseDocumentPath();
+      if (!path) return null;
+      return await addTab(path, undefined, { authorized: true });
     } catch (error) {
       logError(`Failed to open PDF: ${error}`);
       return null;
@@ -549,8 +539,24 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
     (state: DocumentViewerState, tabId?: string) => {
       const targetId = tabId ?? activeTabIdRef.current;
       if (!targetId) return;
-      updateTabs((prev) =>
-        prev.map((tab) =>
+      updateTabs((prev) => {
+        const current = prev.find((tab) => tab.id === targetId);
+        if (
+          !current ||
+          ((state.pageNum === undefined || current.pageNum === state.pageNum) &&
+            (state.scale === undefined || current.scale === state.scale) &&
+            (state.fontScale === undefined ||
+              current.fontScale === state.fontScale) &&
+            (state.currentBlockId === undefined ||
+              current.currentBlockId === state.currentBlockId) &&
+            (state.location === undefined ||
+              current.readingLocation === state.location) &&
+            (state.scrollTop === undefined ||
+              current.scrollTop === state.scrollTop))
+        ) {
+          return prev;
+        }
+        return prev.map((tab) =>
           tab.id === targetId
             ? {
                 ...tab,
@@ -570,8 +576,8 @@ export function useTabs(options?: UseTabsOptions): UseTabsReturn {
                 }),
               }
             : tab
-        )
-      );
+        );
+      });
     },
     [updateTabs]
   );

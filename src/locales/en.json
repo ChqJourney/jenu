@@ -343,7 +343,7 @@
     "backupRestoreTitle": "Restore from Backup",
     "backupRestoreConfirm": "Restoring replaces current annotations, sessions, settings, and recent files. The app will back up current data first. Continue?",
     "backupRestored": "Restored {{files}} files. Pre-restore data was backed up to: {{path}}",
-    "backupRestoreFailed": "Backup restore failed or the restart did not complete. If restore failed, existing data is unchanged. Check the logs.",
+    "backupRestoreFailed": "Backup restore failed or the restart did not complete: {{error}}",
     "backupRestartPrompt": "Restore completed. The app will restart to load the restored data.",
     "openLogs": "Open Logs Directory",
     "logLevel": "Log Level",

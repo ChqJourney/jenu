@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use tauri::Emitter;
 #[allow(unused_imports)]
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 const LOG_FILE_NAME: &str = "app";
 const MAX_LOG_FILE_SIZE: u128 = 10 * 1024 * 1024; // 10 MB
@@ -171,9 +172,11 @@ fn emit_open_pdf(app_handle: &tauri::AppHandle, args: &[String]) {
 /// request (frontend listener not yet registered) is never lost: the
 /// frontend drains the pending list via `take_pending_open_pdfs` on mount.
 fn notify_open_pdf(app_handle: &tauri::AppHandle, path: String) {
-    app_handle
-        .state::<AppState>()
-        .record_pending_open_path(&path);
+    let state = app_handle.state::<AppState>();
+    if let Err(error) = authorize_document_path_core(state.inner(), &path) {
+        log::warn!("Failed to authorize file-association document: {}", error);
+    }
+    state.record_pending_open_path(&path);
     if let Err(e) = app_handle.emit(OPEN_PDF_EVENT, path) {
         log::warn!("Failed to emit open-pdf event: {}", e);
     }
@@ -200,7 +203,19 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
+        .plugin(tauri_plugin_process::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                let app = window.app_handle();
+                let state = app.state::<AppState>();
+                for path in paths {
+                    let path = path.to_string_lossy().into_owned();
+                    if let Err(error) = authorize_document_path_core(state.inner(), &path) {
+                        log::warn!("Failed to authorize dropped document: {}", error);
+                    }
+                }
+            }
+        });
 
     let app = builder
         .setup(|app| {
@@ -260,6 +275,8 @@ pub fn run() {
             get_document_file_size,
             authorize_pdf_path,
             authorize_document_path,
+            choose_document_path,
+            choose_user_image_paths,
             take_pending_open_pdfs,
             load_pdf_data,
             save_pdf_data,
@@ -357,57 +374,26 @@ fn take_pending_open_pdfs(state: tauri::State<'_, AppState>) -> Vec<String> {
 
 #[tauri::command]
 async fn open_path(path: String) -> Result<(), String> {
-    validate_open_url(&path)?;
-    open::that(&path).map_err(|e| format!("Failed to open path: {}", e))
+    let url = validate_open_url(&path)?;
+    // Windows 使用 ShellExecuteExW，避免 cmd /c start 对文档提供的 URL
+    // 做 shell 元字符解释；规范化后的 href 同时消除原始引号与控制字符。
+    open::that_detached(url.as_str()).map_err(|e| format!("Failed to open path: {}", e))
 }
 
-fn validate_open_url(path: &str) -> Result<(), String> {
-    if path.starts_with("http://") || path.starts_with("https://") {
-        Ok(())
-    } else {
-        Err(format!("open_path only supports http/https URLs: {}", path))
+fn validate_open_url(path: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(path)
+        .map_err(|_| format!("open_path received an invalid URL: {}", path))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(format!("open_path only supports http/https URLs: {}", path));
     }
+    Ok(url)
 }
 
-#[tauri::command]
-async fn authorize_pdf_path(
-    state: tauri::State<'_, AppState>,
-    file_path: String,
-) -> Result<(), String> {
-    authorize_pdf_path_core(state.inner(), &file_path)
-}
-
-fn authorize_pdf_path_core(state: &AppState, file_path: &str) -> Result<(), String> {
-    if !is_pdf_path(file_path) {
-        return Err(format!("Not a PDF file: {}", file_path));
-    }
-    let path = std::path::Path::new(file_path);
-    // 威胁模型：webview 视为半信任面（可能被 XSS 污染），授权命令自身收窄——
-    // 只授权磁盘上真实存在的 PDF 文件，并以 canonicalize 后的路径入白名单，
-    // 消除符号链接 / `..` 别名绕过。残余风险（把磁盘已有 PDF 读进 webview
-    // 内存）由 CSP 无外联通道（connect-src 不含 https:）兜底。
-    if !path.is_file() {
-        log::warn!(
-            "Security audit: authorize attempt for non-existent/non-file path: {}",
-            sanitize_path_for_log(file_path)
-        );
-        return Err(format!("PDF file does not exist: {}", file_path));
-    }
-    let canonical =
-        std::fs::canonicalize(path).map_err(|e| format!("Failed to resolve PDF path: {}", e))?;
-    state.authorize_path(&canonical);
-    Ok(())
-}
-
-#[tauri::command]
-async fn authorize_document_path(
-    state: tauri::State<'_, AppState>,
-    file_path: String,
-) -> Result<(), String> {
-    if !is_supported_document_path(&file_path) {
+fn authorize_document_path_core(state: &AppState, file_path: &str) -> Result<(), String> {
+    if !is_supported_document_path(file_path) {
         return Err(format!("Unsupported document: {}", file_path));
     }
-    let path = std::path::Path::new(&file_path);
+    let path = std::path::Path::new(file_path);
     if !path.is_file() {
         return Err(format!("Document does not exist: {}", file_path));
     }
@@ -417,18 +403,117 @@ async fn authorize_document_path(
     Ok(())
 }
 
+fn authorize_pdf_path_core(state: &AppState, file_path: &str) -> Result<(), String> {
+    if !is_pdf_path(file_path) {
+        return Err(format!("Not a PDF file: {}", file_path));
+    }
+    authorize_document_path_core(state, file_path)
+}
+
+async fn confirm_path_access(app: tauri::AppHandle, file_path: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .message(format!("是否允许解牛读取此文件？\n\n{}", file_path))
+            .title("文档访问授权")
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "允许".to_string(),
+                "取消".to_string(),
+            ))
+            .blocking_show()
+    })
+    .await
+    .map_err(|e| format!("Authorization dialog task failed: {}", e))
+}
+
+fn reuse_existing_document_authorization(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    file_path: &str,
+) -> Result<bool, String> {
+    let base_dir = paths::app_data_dir(app)?;
+    let recent = load_recent_files_from_disk(&base_dir).unwrap_or_default();
+    if !recent_path_known_or_authorized(state, file_path, &recent) {
+        return Ok(false);
+    }
+    authorize_document_path_core(state, file_path)?;
+    Ok(true)
+}
+
+// 文件关联、原生拖放、文件对话框和已有最近文件均可直接恢复授权。只有无法
+// 由后端证明来源的 webview 路径才需要原生确认，避免被污染的页面静默读盘。
+#[tauri::command]
+async fn authorize_pdf_path(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<bool, String> {
+    if reuse_existing_document_authorization(&app, state.inner(), &file_path)? {
+        return Ok(true);
+    }
+    if !confirm_path_access(app, file_path.clone()).await? {
+        return Ok(false);
+    }
+    authorize_pdf_path_core(state.inner(), &file_path)?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn authorize_document_path(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<bool, String> {
+    if reuse_existing_document_authorization(&app, state.inner(), &file_path)? {
+        return Ok(true);
+    }
+    if !confirm_path_access(app, file_path.clone()).await? {
+        return Ok(false);
+    }
+    authorize_document_path_core(state.inner(), &file_path)?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn choose_document_path(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Documents", &["pdf", "md", "markdown", "docx"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Document picker task failed: {}", e))?;
+    let Some(selected) = selected else {
+        return Ok(None);
+    };
+    let path = selected
+        .into_path()
+        .map_err(|e| format!("Selected document is not a local file: {}", e))?
+        .to_string_lossy()
+        .into_owned();
+    authorize_document_path_core(state.inner(), &path)?;
+    Ok(Some(path))
+}
+
 /// 导出用户可见文本文件（如分享出去的解读 Markdown）到系统保存对话框选定的
 /// 路径。与批注/会话写入不同，该路径由用户显式选择，不走 PDF 授权白名单；
 /// 但 webview 是半信任面，命令仍收窄：扩展名白名单（.md / .txt / .svg）+
 /// 拒绝 AppData 内部路径（防止覆写应用自身数据），见 export_target_guard。
 #[tauri::command]
-fn export_text_file(
+async fn export_text_file(
     app: tauri::AppHandle,
     file_path: String,
     content: String,
 ) -> Result<(), String> {
-    let app_data_dir = paths::app_data_dir(&app)?;
-    export_text_file_core(&file_path, &content, &app_data_dir)
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_data_dir = paths::app_data_dir(&app)?;
+        export_text_file_core(&file_path, &content, &app_data_dir)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 fn export_text_file_core(
@@ -445,13 +530,17 @@ fn export_text_file_core(
 /// 与 export_text_file 同一安全模型：扩展名白名单（.pdf）+ 拒绝 AppData 内部路径。
 /// data 经 serde_json 数组传输（前端 Array.from(bytes)）。
 #[tauri::command]
-fn export_binary_file(
+async fn export_binary_file(
     app: tauri::AppHandle,
     file_path: String,
     data: Vec<u8>,
 ) -> Result<(), String> {
-    let app_data_dir = paths::app_data_dir(&app)?;
-    export_binary_file_core(&file_path, &data, &app_data_dir)
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_data_dir = paths::app_data_dir(&app)?;
+        export_binary_file_core(&file_path, &data, &app_data_dir)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 fn export_binary_file_core(
@@ -465,31 +554,42 @@ fn export_binary_file_core(
 }
 
 #[tauri::command]
-fn export_data_backup(
+async fn export_data_backup(
     app: tauri::AppHandle,
     file_path: String,
 ) -> Result<backup::BackupSummary, String> {
-    let base_dir = paths::app_data_dir(&app)?;
-    export_target_guard(&file_path, &["zip"], &base_dir)?;
-    backup::export_backup(&base_dir, Path::new(&file_path))
+    tauri::async_runtime::spawn_blocking(move || {
+        let base_dir = paths::app_data_dir(&app)?;
+        export_target_guard(&file_path, &["zip"], &base_dir)?;
+        backup::export_backup(&base_dir, Path::new(&file_path))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 #[tauri::command]
-fn restore_data_backup(
+async fn restore_data_backup(
     app: tauri::AppHandle,
     file_path: String,
 ) -> Result<backup::RestoreReport, String> {
-    let base_dir = paths::app_data_dir(&app)?;
-    let path = Path::new(&file_path);
-    if path.extension().and_then(|ext| ext.to_str()) != Some("zip") {
-        return Err("Backup file must have a .zip extension".to_string());
-    }
-    let metadata =
-        std::fs::metadata(path).map_err(|e| format!("Failed to inspect backup file: {}", e))?;
-    if !metadata.is_file() {
-        return Err("Backup source must be a regular file".to_string());
-    }
-    backup::restore_backup(&base_dir, path)
+    tauri::async_runtime::spawn_blocking(move || {
+        let base_dir = paths::app_data_dir(&app)?;
+        let path = Path::new(&file_path);
+        if path.extension().and_then(|ext| ext.to_str()) != Some("zip") {
+            return Err("Backup file must have a .zip extension".to_string());
+        }
+        let metadata =
+            std::fs::metadata(path).map_err(|e| format!("Failed to inspect backup file: {}", e))?;
+        if !metadata.is_file() {
+            return Err("Backup source must be a regular file".to_string());
+        }
+        // 先持久化旧 Key 禁用标记，再触碰数据：即使恢复中途崩溃或回滚失败，
+        // 备份中的 base_url 也不能在下次启动后复用钥匙串中的既有 Key。
+        mark_key_reentry_required(&base_dir)?;
+        backup::restore_backup(&base_dir, path)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 /// 导出目标的共同防线：父目录必须存在、扩展名在白名单内、目标不得落在
@@ -545,7 +645,10 @@ fn export_target_guard(
 /// 已把本应用设为默认 PDF 阅读器，默认打开会回环成本应用的新 tab，而本应用
 /// 自身没有打印能力。原始字节经 IPC 请求体传入（前端 invoke(cmd, bytes)）。
 #[tauri::command]
-fn open_print_file(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn open_print_file(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
         tauri::ipc::InvokeBody::Json(_) => {
@@ -555,9 +658,13 @@ fn open_print_file(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> R
     if bytes.is_empty() {
         return Err("open_print_file received empty PDF bytes".to_string());
     }
-    let dir = paths::app_data_dir(&app)?.join("print");
-    let path = write_print_temp_file(&dir, &bytes)?;
-    open_with_platform_viewer(&path)
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::app_data_dir(&app)?.join("print");
+        let path = write_print_temp_file(&dir, &bytes)?;
+        open_with_platform_viewer(&path)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 /// 打印临时文件清理的宽限期：只有 mtime 早于该时间的旧 pdf 才会被删除。
@@ -1390,15 +1497,6 @@ struct RecentFile {
 }
 
 /// Report which of the given paths still exist on disk. Pure helper kept
-/// separate from the Tauri command so it can be unit tested without an
-/// async runtime.
-fn paths_exist(paths: &[String]) -> Vec<bool> {
-    paths
-        .iter()
-        .map(|p| std::path::Path::new(p).is_file())
-        .collect()
-}
-
 fn annotations_dir(base_dir: &std::path::Path) -> std::path::PathBuf {
     let dir = base_dir.join("annotations");
     if !dir.exists() {
@@ -1455,6 +1553,27 @@ fn settings_path(base_dir: &Path) -> PathBuf {
 
 fn recent_files_path(base_dir: &Path) -> PathBuf {
     base_dir.join("recent_files.json")
+}
+
+// 此标记位于 AppData 根目录但不属于备份清单，恢复后重启仍然有效。
+fn key_reentry_required_path(base_dir: &Path) -> PathBuf {
+    base_dir.join("key-reentry-required")
+}
+
+pub(crate) fn key_reentry_required(base_dir: &Path) -> bool {
+    key_reentry_required_path(base_dir).is_file()
+}
+
+fn mark_key_reentry_required(base_dir: &Path) -> Result<(), String> {
+    atomic_write(&key_reentry_required_path(base_dir), b"1")
+}
+
+fn clear_key_reentry_required(base_dir: &Path) -> Result<(), String> {
+    match std::fs::remove_file(key_reentry_required_path(base_dir)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("Failed to clear key re-entry requirement: {}", e)),
+    }
 }
 
 /// Registry of per-file write locks. Atomic writes to the same destination
@@ -1731,6 +1850,7 @@ fn save_settings_with_storage(
 ) -> Result<(), String> {
     if !settings.llm.api_key.is_empty() {
         storage.store(&settings.platform_id, &settings.llm.api_key)?;
+        clear_key_reentry_required(base_dir)?;
     } else {
         let current = load_settings_from_disk(base_dir)?;
         if !stored_key_base_url_allowed(&settings.platform_id, &settings.llm.base_url, &current)
@@ -1765,6 +1885,19 @@ fn save_recent_files_to_disk(
     atomic_write(&path, raw.as_bytes())
         .map_err(|e| format!("Failed to write recent files file: {}", e))?;
     Ok(())
+}
+
+fn recent_path_known_or_authorized(
+    state: &AppState,
+    file_path: &str,
+    recent: &[RecentFile],
+) -> bool {
+    if recent.iter().any(|item| item.path == file_path) {
+        return true;
+    }
+    let path = Path::new(file_path);
+    state.is_path_allowed(path)
+        || std::fs::canonicalize(path).is_ok_and(|canonical| state.is_path_allowed(&canonical))
 }
 
 #[tauri::command]
@@ -1901,8 +2034,58 @@ fn read_user_image_from_disk(file_path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("Failed to read image: {}", e))
 }
 
+fn authorize_user_image_path(state: &AppState, file_path: &str) -> Result<(), String> {
+    let path = std::path::Path::new(file_path);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+    if !USER_IMAGE_EXTENSIONS.contains(&ext.as_str()) || !path.is_file() {
+        return Err(format!("Unsupported or missing image: {}", file_path));
+    }
+    let canonical =
+        std::fs::canonicalize(path).map_err(|e| format!("Failed to resolve image path: {}", e))?;
+    state.authorize_path(&canonical);
+    Ok(())
+}
+
 #[tauri::command]
-async fn read_user_image(file_path: String) -> Result<Vec<u8>, String> {
+async fn choose_user_image_paths(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Images", &USER_IMAGE_EXTENSIONS)
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|e| format!("Image picker task failed: {}", e))?;
+    let mut paths = Vec::new();
+    for selected in selected.unwrap_or_default() {
+        let path = selected
+            .into_path()
+            .map_err(|e| format!("Selected image is not a local file: {}", e))?
+            .to_string_lossy()
+            .into_owned();
+        authorize_user_image_path(state.inner(), &path)?;
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
+#[tauri::command]
+async fn read_user_image(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<Vec<u8>, String> {
+    let canonical = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Failed to resolve image path: {}", e))?;
+    if !state.is_path_allowed(&canonical) {
+        return Err("Image path is not authorized".to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || read_user_image_from_disk(&file_path))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
@@ -1976,20 +2159,41 @@ async fn load_recent_files(app: tauri::AppHandle) -> Result<Vec<RecentFile>, Str
 }
 
 #[tauri::command]
-async fn save_recent_files(app: tauri::AppHandle, files: Vec<RecentFile>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let base_dir = paths::app_data_dir(&app)?;
-        save_recent_files_to_disk(&base_dir, files)
-    })
-    .await
-    .map_err(|e| format!("Task failed: {}", e))?
+async fn save_recent_files(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    files: Vec<RecentFile>,
+) -> Result<(), String> {
+    let base_dir = paths::app_data_dir(&app)?;
+    let existing = load_recent_files_from_disk(&base_dir).unwrap_or_default();
+    for file in &files {
+        if existing.iter().any(|item| item.path == file.path) {
+            continue;
+        }
+        if !recent_path_known_or_authorized(state.inner(), &file.path, &existing) {
+            return Err("Cannot add an unauthorized path to recent files".to_string());
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || save_recent_files_to_disk(&base_dir, files))
+        .await
+        .map_err(|e| format!("Task failed: {}", e))?
 }
 
 #[tauri::command]
-async fn check_files_exist(paths: Vec<String>) -> Result<Vec<bool>, String> {
-    tauri::async_runtime::spawn_blocking(move || Ok(paths_exist(&paths)))
-        .await
-        .map_err(|e| format!("Task failed: {}", e))?
+async fn check_files_exist(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<bool>, String> {
+    let base_dir = paths::app_data_dir(&app)?;
+    let recent = load_recent_files_from_disk(&base_dir).unwrap_or_default();
+    Ok(paths
+        .into_iter()
+        .map(|path| {
+            recent_path_known_or_authorized(state.inner(), &path, &recent)
+                && Path::new(&path).is_file()
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -2314,17 +2518,31 @@ mod tests {
     }
 
     #[test]
-    fn paths_exist_reports_existing_files_only() {
+    fn recent_paths_require_existing_entry_or_authorization() {
+        let state = AppState::new();
         let dir = tempfile::tempdir().unwrap();
-        let existing = dir.path().join("exists.pdf");
-        std::fs::write(&existing, b"pdf").unwrap();
-        let missing = dir.path().join("missing.pdf");
-        let paths = vec![
-            existing.to_str().unwrap().to_string(),
-            missing.to_str().unwrap().to_string(),
-        ];
-        assert_eq!(paths_exist(&paths), vec![true, false]);
-        assert_eq!(paths_exist(&[]), Vec::<bool>::new());
+        let path = dir.path().join("private.pdf");
+        std::fs::write(&path, b"pdf").unwrap();
+        let path = path.to_str().unwrap();
+        assert!(!recent_path_known_or_authorized(&state, path, &[]));
+
+        state.authorize_path(&std::fs::canonicalize(path).unwrap());
+        assert!(recent_path_known_or_authorized(&state, path, &[]));
+
+        let state_after_restart = AppState::new();
+        let recent = vec![RecentFile {
+            path: path.to_string(),
+            file_name: "private.pdf".to_string(),
+            opened_at: 1,
+            pinned: false,
+            last_page: None,
+            last_location: None,
+        }];
+        assert!(recent_path_known_or_authorized(
+            &state_after_restart,
+            path,
+            &recent
+        ));
     }
 
     #[test]
@@ -2842,6 +3060,17 @@ mod tests {
         assert!(validate_open_url("file:///etc/passwd").is_err());
         assert!(validate_open_url("/path/to/file.pdf").is_err());
         assert!(validate_open_url("../settings.json").is_err());
+        assert!(validate_open_url("https://").is_err());
+    }
+
+    #[test]
+    fn validate_open_url_normalizes_shell_metacharacters() {
+        let url = validate_open_url("https://example.com/\" & calc & \"b").unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://example.com/%22%20&%20calc%20&%20%22b"
+        );
+        assert!(!url.as_str().contains('"'));
     }
 
     #[test]
@@ -3299,6 +3528,23 @@ mod tests {
         let loaded = load_settings_with_storage(base.path(), storage.as_ref()).unwrap();
         // The actual API key must never be returned to callers (and therefore the webview).
         assert_eq!(loaded.llm.api_key, "");
+    }
+
+    #[test]
+    fn entering_new_key_clears_restore_reentry_requirement() {
+        let base = tempfile::tempdir().unwrap();
+        let storage: Arc<dyn secure_storage::ApiKeyStorage> =
+            Arc::new(secure_storage::MemoryStorage::new());
+        mark_key_reentry_required(base.path()).unwrap();
+        assert!(key_reentry_required(base.path()));
+
+        save_settings_with_storage(base.path(), sample_settings(), storage.as_ref()).unwrap();
+
+        assert!(!key_reentry_required(base.path()));
+        assert_eq!(
+            storage.retrieve("deepseek").unwrap(),
+            Some("sk-test".to_string())
+        );
     }
 
     #[test]

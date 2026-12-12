@@ -363,7 +363,9 @@ export default function SettingsModal({
     } catch (err) {
       error(`[Settings] Backup restore failed: ${err}`);
       setBackupState("error");
-      setBackupMessage(t("settings.backupRestoreFailed"));
+      setBackupMessage(
+        t("settings.backupRestoreFailed", { error: String(err) })
+      );
     }
   }, [backupDisabled, backupState, onBeforeBackup, t]);
 

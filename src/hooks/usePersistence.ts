@@ -2524,7 +2524,7 @@ export function usePersistence({
 
   const handleInterruptSession = useCallback(
     (sessionId: string) => {
-      const session = sessions.find((s) => s.id === sessionId);
+      const session = sessionsRef.current.find((s) => s.id === sessionId);
       if (!session?.streamingMessageId) return;
       // Signal the agent loop to stop before starting the next round or tool.
       // abort 回调按 messageId 键控，用会话当前的 streamingMessageId 查找。
@@ -2538,7 +2538,7 @@ export function usePersistence({
         )
       );
     },
-    [sessions, streaming, setSessions]
+    [streaming, setSessions]
   );
 
   const handleSessionUpdate = useCallback(
@@ -2584,7 +2584,9 @@ export function usePersistence({
           const sessionId = annotation.sessionId;
           // 流式进行中的会话先中止再删：否则 agent loop 仍会对已删除的会话
           // 收尾写 state/落盘，LLM 流也会空跑到结束（对齐 handleDeleteSession）。
-          const linkedSession = sessions.find((s) => s.id === sessionId);
+          const linkedSession = sessionsRef.current.find(
+            (s) => s.id === sessionId
+          );
           if (linkedSession?.streamingMessageId) {
             handleInterruptSession(sessionId);
           }
@@ -2608,7 +2610,6 @@ export function usePersistence({
     },
     [
       annotationsByHash,
-      sessions,
       handleInterruptSession,
       setAnnotationsByHash,
       deleteQueuedSession,
@@ -2622,7 +2623,7 @@ export function usePersistence({
   // 标记都带 sessionId），保证面板与页面两处一致。
   const handleDeleteSession = useCallback(
     async (sessionId: string) => {
-      const session = sessions.find((s) => s.id === sessionId);
+      const session = sessionsRef.current.find((s) => s.id === sessionId);
       if (!session) return;
       const confirmed = await showConfirm(
         i18n.t("confirm.deleteTitle"),
@@ -2648,7 +2649,6 @@ export function usePersistence({
       });
     },
     [
-      sessions,
       handleInterruptSession,
       setAnnotationsByHash,
       deleteQueuedSession,
@@ -2662,7 +2662,7 @@ export function usePersistence({
   // 流式中的会话不允许重跑（入口已禁用，这里防御）。
   const handleReinterpretSession = useCallback(
     (sessionId: string): string | null => {
-      const session = sessions.find((s) => s.id === sessionId);
+      const session = sessionsRef.current.find((s) => s.id === sessionId);
       if (!session || session.isStreaming) return null;
       const firstUser = session.messages.find((m) => m.role === "user");
       if (!firstUser) return null;
@@ -2735,7 +2735,6 @@ export function usePersistence({
       return newSessionId;
     },
     [
-      sessions,
       startSessionFromStashes,
       setAnnotationsByHash,
       deleteQueuedSession,
@@ -2795,7 +2794,7 @@ export function usePersistence({
   // （空 sources）只靠锚点归属文档，不关流会让它在 tab 关闭后空跑到底。
   const abortSessionsForTab = useCallback(
     (tabId: string, fileHash: string, _openTabIds: string[]) => {
-      sessions.forEach((session) => {
+      sessionsRef.current.forEach((session) => {
         const associated =
           session.sources.some((item) => item.source.tabId === tabId) ||
           session.anchorFileHash === fileHash;
@@ -2806,7 +2805,7 @@ export function usePersistence({
         }
       });
     },
-    [sessions, handleInterruptSession]
+    [handleInterruptSession]
   );
 
   const handleUpdateStash = useCallback(

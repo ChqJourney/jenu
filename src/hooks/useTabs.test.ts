@@ -27,6 +27,8 @@ function setupMockInvoke() {
   mockInvoke.mockImplementation(
     (command: string, args?: Record<string, any>) => {
       switch (command) {
+        case "choose_document_path":
+          return Promise.resolve("/test/dialog.pdf");
         case "authorizePdfPath":
         case "authorize_pdf_path":
           return Promise.resolve(undefined);
@@ -62,6 +64,54 @@ describe("useTabs", () => {
     });
 
     expect(result.current.tabs).toHaveLength(2);
+  });
+
+  it("uses the backend-authorized dialog path without authorizing twice", async () => {
+    const { result } = renderHook(() => useTabs());
+
+    await act(async () => {
+      await result.current.handleOpenPdf();
+    });
+
+    expect(result.current.activeTab?.filePath).toBe("/test/dialog.pdf");
+    expect(mockInvoke).toHaveBeenCalledWith("choose_document_path");
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "authorize_pdf_path")
+    ).toHaveLength(0);
+  });
+
+  it("keeps the tabs array identity for an unchanged viewer state", async () => {
+    const { result } = renderHook(() => useTabs());
+    await act(async () => {
+      await result.current.openPdfByPath("/test/file.pdf");
+    });
+    act(() => {
+      result.current.handleViewerStateChange({ pageNum: 1, scale: 1.5 });
+    });
+    const before = result.current.tabs;
+
+    act(() => {
+      result.current.handleViewerStateChange({ pageNum: 1, scale: 1.5 });
+    });
+
+    expect(result.current.tabs).toBe(before);
+  });
+
+  it("does not read a document when native authorization is cancelled", async () => {
+    mockInvoke.mockImplementation((command: string) => {
+      if (command === "authorize_pdf_path") return Promise.resolve(false);
+      return Promise.reject(new Error(`Unexpected command: ${command}`));
+    });
+    const { result } = renderHook(() => useTabs());
+
+    await act(async () => {
+      expect(
+        await result.current.openPdfByPath("/test/private.pdf")
+      ).toBeNull();
+    });
+
+    expect(result.current.tabs).toHaveLength(0);
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
   });
 
   it("does not duplicate the same PDF when opened sequentially", async () => {

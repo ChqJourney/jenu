@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import PdfViewer from "./PdfViewer";
+import PdfViewer, { groupSessionsByPage } from "./PdfViewer";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_SETTINGS } from "../services/settings";
 
@@ -104,6 +104,25 @@ describe("PdfViewer tab state isolation", () => {
         originalScrollTopDescriptor
       );
     }
+  });
+
+  it("reuses session lists for pages unaffected by a streaming update", () => {
+    const annotations = [
+      { fileHash: "pdf", sessionId: "a", position: { page: 1 } },
+      { fileHash: "pdf", sessionId: "b", position: { page: 2 } },
+    ] as any;
+    const sessionA = { id: "a" } as any;
+    const sessionB = { id: "b" } as any;
+    const first = groupSessionsByPage(annotations, [sessionA, sessionB], "pdf");
+    const second = groupSessionsByPage(
+      annotations,
+      [{ ...sessionA, content: "new chunk" }, sessionB],
+      "pdf",
+      first
+    );
+
+    expect(second.get(1)).not.toBe(first.get(1));
+    expect(second.get(2)).toBe(first.get(2));
   });
 
   it("uses cached bytes without invoking read_pdf_bytes", async () => {

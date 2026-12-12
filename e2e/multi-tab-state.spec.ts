@@ -27,7 +27,7 @@ async function setupMultiTabTauriMock(page: import("@playwright/test").Page) {
 
       (window as any).__TAURI_INTERNALS__ = {
         invoke: async (cmd: string, args?: Record<string, unknown>) => {
-          if (cmd === "plugin:dialog|open") {
+          if (cmd === "plugin:dialog|open" || cmd === "choose_document_path") {
             const index = openIndex % paths.length;
             openIndex += 1;
             return paths[index];

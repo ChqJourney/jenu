@@ -27,7 +27,7 @@ async function setupTauriMock(
 
       (window as any).__TAURI_INTERNALS__ = {
         invoke: async (cmd: string, args?: Record<string, unknown>) => {
-          if (cmd === "plugin:dialog|open") {
+          if (cmd === "plugin:dialog|open" || cmd === "choose_document_path") {
             return "/test/sample.pdf";
           }
           if (cmd === "read_pdf_bytes") {

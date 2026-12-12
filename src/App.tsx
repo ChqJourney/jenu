@@ -504,7 +504,12 @@ function App() {
   }, [persistence.sessions, splitView.secondaryTabId]);
   // tabs 根对象随阅读状态（页码/滚动）高频变化；onStateChange 每次渲染都传
   // 给 PdfViewer，用稳定别名避免该 prop 随 tab 状态抖动。
-  const { handleViewerStateChange } = tabs;
+  const {
+    handleViewerStateChange,
+    setTabSelection,
+    clearTabSelection,
+    setTabHighlightedAnnotationId,
+  } = tabs;
 
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -1037,7 +1042,7 @@ function App() {
 
   const handleSelection = useCallback(
     (tabId: string, selection: SelectionState) => {
-      tabs.setTabSelection(tabId, selection);
+      setTabSelection(tabId, selection);
       // 在哪屏产生选区，焦点跟到哪屏：否则在副屏选中后浮动工具条
       // 仍消费主屏选区，暂存/解读会落到错误的 tab。
       if (splitView.isSplitView) {
@@ -1048,7 +1053,12 @@ function App() {
         }
       }
     },
-    [tabs, splitView.isSplitView, splitView.secondaryTabId]
+    [
+      setTabSelection,
+      tabs.activeTabId,
+      splitView.isSplitView,
+      splitView.secondaryTabId,
+    ]
   );
 
   // 选区消费跟随焦点屏（非分屏时 focusedTab 即 activeTab）。
@@ -1112,14 +1122,14 @@ function App() {
     (text: string) => {
       if (!focusedSelection || !focusedTab) return;
       persistenceHandleAddToStash(focusedSelection, text);
-      tabs.clearTabSelection(focusedTab.id);
+      clearTabSelection(focusedTab.id);
       requestPanelTab("stash");
     },
     [
       focusedSelection,
       focusedTab,
       persistenceHandleAddToStash,
-      tabs,
+      clearTabSelection,
       requestPanelTab,
     ]
   );
@@ -1144,11 +1154,16 @@ function App() {
     (text: string) => {
       if (!focusedSelection || !focusedTab) return;
       persistenceHandleAddToStash(focusedSelection, text);
-      tabs.clearTabSelection(focusedTab.id);
+      clearTabSelection(focusedTab.id);
       setCustomInterpretPreselected(null);
       setCustomInterpretOpen(true);
     },
-    [focusedSelection, focusedTab, persistenceHandleAddToStash, tabs]
+    [
+      focusedSelection,
+      focusedTab,
+      persistenceHandleAddToStash,
+      clearTabSelection,
+    ]
   );
 
   const handleSelectionAction = useCallback(
@@ -1159,7 +1174,7 @@ function App() {
         action,
         text
       );
-      tabs.clearTabSelection(focusedTab.id);
+      clearTabSelection(focusedTab.id);
       // 发起解读：直接进入新会话 chatbox（含切到解读记录 tab），与自由提问一致
       if (action === "explain" && sessionId) requestExpandSession(sessionId);
     },
@@ -1167,7 +1182,7 @@ function App() {
       focusedSelection,
       focusedTab,
       persistenceHandleSelectionAction,
-      tabs,
+      clearTabSelection,
       requestExpandSession,
     ]
   );
@@ -1190,18 +1205,23 @@ function App() {
       void copyToClipboard(text).catch((err) => {
         error(`Failed to copy selection: ${err}`);
       });
-      tabs.clearTabSelection(focusedTab.id);
+      clearTabSelection(focusedTab.id);
     },
-    [focusedTab, tabs]
+    [focusedTab, clearTabSelection]
   );
 
   const handleAddComment = useCallback(
     (text: string) => {
       if (!focusedSelection || !focusedTab) return;
       persistenceHandleAddComment(focusedSelection, text);
-      tabs.clearTabSelection(focusedTab.id);
+      clearTabSelection(focusedTab.id);
     },
-    [focusedSelection, focusedTab, persistenceHandleAddComment, tabs]
+    [
+      focusedSelection,
+      focusedTab,
+      persistenceHandleAddComment,
+      clearTabSelection,
+    ]
   );
 
   const handleGotoStash = useCallback(
@@ -1436,16 +1456,21 @@ function App() {
   const handleExplainClick = useCallback(
     (tabId: string, id: string) => {
       layout.openRightPanel();
-      tabs.setTabHighlightedAnnotationId(tabId, id);
+      setTabHighlightedAnnotationId(tabId, id);
       const sessionId = persistenceFindSessionIdByAnnotationId(id);
       if (sessionId) requestExpandSession(sessionId);
       if (highlightTimeoutRef.current)
         clearTimeout(highlightTimeoutRef.current);
       highlightTimeoutRef.current = setTimeout(() => {
-        tabs.setTabHighlightedAnnotationId(tabId, null);
+        setTabHighlightedAnnotationId(tabId, null);
       }, 2000);
     },
-    [layout, tabs, persistenceFindSessionIdByAnnotationId, requestExpandSession]
+    [
+      layout,
+      setTabHighlightedAnnotationId,
+      persistenceFindSessionIdByAnnotationId,
+      requestExpandSession,
+    ]
   );
 
   const handlePdfLoaded = useCallback((filePath: string, bytes: Uint8Array) => {
@@ -1659,7 +1684,7 @@ function App() {
                 initialState={activeTabInitialState}
                 onStateChange={tabs.handleViewerStateChange}
                 annotations={persistence.visibleTabAnnotations}
-                sessions={persistence.sessions}
+                sessions={persistence.visibleTabSessions}
                 highlightedAnnotationId={
                   tabs.activeTab?.highlightedAnnotationId
                 }
@@ -1704,7 +1729,7 @@ function App() {
                 initialState={secondaryTabInitialState}
                 onStateChange={handleSecondaryViewerStateChange}
                 annotations={persistence.visibleTabAnnotations}
-                sessions={persistence.sessions}
+                sessions={persistence.visibleTabSessions}
                 highlightedAnnotationId={secondaryTab?.highlightedAnnotationId}
                 onAnnotationUpdate={persistence.handleAnnotationUpdate}
                 onAnnotationDelete={persistence.handleAnnotationDelete}
@@ -1840,7 +1865,7 @@ function App() {
                           persistence.annotationsByHash[tab.fileHash || ""]
                         }
                         highlightedAnnotationId={tab.highlightedAnnotationId}
-                        sessions={persistence.sessions}
+                        sessions={persistence.visibleTabSessions}
                         onAnnotationUpdate={persistence.handleAnnotationUpdate}
                         onAnnotationDelete={persistence.handleAnnotationDelete}
                         onExplainClick={handleExplainClick}
@@ -1949,7 +1974,7 @@ function App() {
         onAddComment={handleAddComment}
         onDismiss={() => {
           if (focusedTab) {
-            tabs.clearTabSelection(focusedTab.id);
+            clearTabSelection(focusedTab.id);
           }
         }}
       />

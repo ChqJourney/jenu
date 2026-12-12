@@ -433,7 +433,11 @@ fn extract_archive(
     Ok(())
 }
 
-fn move_existing_to_rollback(base_dir: &Path, rollback: &Path) -> Result<(), String> {
+fn move_existing_to_rollback(
+    base_dir: &Path,
+    rollback: &Path,
+    moved: &mut Vec<&'static str>,
+) -> Result<(), String> {
     for name in MANAGED_PATHS {
         let source = base_dir.join(name);
         if source.exists() {
@@ -444,44 +448,70 @@ fn move_existing_to_rollback(base_dir: &Path, rollback: &Path) -> Result<(), Str
             }
             fs::rename(&source, &target)
                 .map_err(|e| format!("Failed to stage current data: {}", e))?;
+            moved.push(name);
         }
     }
     Ok(())
 }
 
-fn restore_rollback(base_dir: &Path, rollback: &Path) {
-    for name in MANAGED_PATHS {
-        let target = base_dir.join(name);
-        if target.exists() {
-            if target.is_dir() {
-                let _ = fs::remove_dir_all(&target);
-            } else {
-                let _ = fs::remove_file(&target);
-            }
-        }
-        let source = rollback.join(name);
-        if source.exists() {
-            let _ = fs::rename(source, target);
-        }
+fn remove_managed_target(target: &Path) -> Result<(), String> {
+    if !target.exists() {
+        return Ok(());
     }
+    let result = if target.is_dir() {
+        fs::remove_dir_all(target)
+    } else {
+        fs::remove_file(target)
+    };
+    result.map_err(|e| {
+        format!(
+            "Failed to remove restore target {}: {}",
+            target.display(),
+            e
+        )
+    })
 }
 
-fn apply_staging(base_dir: &Path, staging: &Path, rollback: &Path) -> Result<(), String> {
+fn restore_rollback(
+    base_dir: &Path,
+    rollback: &Path,
+    moved: &[&'static str],
+    applied: &[&'static str],
+) -> Result<(), String> {
+    for name in applied.iter().rev() {
+        remove_managed_target(&base_dir.join(name))?;
+    }
+    for name in moved.iter().rev() {
+        let target = base_dir.join(name);
+        remove_managed_target(&target)?;
+        let source = rollback.join(name);
+        if !source.exists() {
+            return Err(format!("Rollback source is missing: {}", source.display()));
+        }
+        fs::rename(&source, &target)
+            .map_err(|e| format!("Failed to restore rollback entry {}: {}", name, e))?;
+    }
+    Ok(())
+}
+
+fn apply_staging(
+    base_dir: &Path,
+    staging: &Path,
+    rollback: &Path,
+    moved: &mut Vec<&'static str>,
+    applied: &mut Vec<&'static str>,
+) -> Result<(), String> {
     fs::create_dir_all(rollback)
         .map_err(|e| format!("Failed to create rollback directory: {}", e))?;
-    if let Err(error) = move_existing_to_rollback(base_dir, rollback) {
-        restore_rollback(base_dir, rollback);
-        return Err(error);
-    }
+    move_existing_to_rollback(base_dir, rollback, moved)?;
     for name in MANAGED_PATHS {
         let source = staging.join(name);
         if !source.exists() {
             continue;
         }
-        if let Err(error) = fs::rename(&source, base_dir.join(name)) {
-            restore_rollback(base_dir, rollback);
-            return Err(format!("Failed to apply restored data: {}", error));
-        }
+        fs::rename(&source, base_dir.join(name))
+            .map_err(|e| format!("Failed to apply restored data: {}", e))?;
+        applied.push(name);
     }
     Ok(())
 }
@@ -507,22 +537,44 @@ pub fn restore_backup(base_dir: &Path, archive_path: &Path) -> Result<RestoreRep
     let suffix = unique_suffix();
     let staging = base_parent.join(format!(".Jenu-restore-staging-{}", suffix));
     let rollback = base_parent.join(format!(".Jenu-restore-rollback-{}", suffix));
+    let mut moved = Vec::new();
+    let mut applied = Vec::new();
     let result = (|| {
         fs::create_dir_all(&staging)
             .map_err(|e| format!("Failed to create restore staging directory: {}", e))?;
         extract_archive(&mut archive, &manifest, &staging)?;
-        apply_staging(base_dir, &staging, &rollback)
+        apply_staging(base_dir, &staging, &rollback, &mut moved, &mut applied)
     })();
-    if result.is_err() {
-        restore_rollback(base_dir, &rollback);
-    }
     let _ = fs::remove_dir_all(&staging);
-    let _ = fs::remove_dir_all(&rollback);
-    result.map(|_| RestoreReport {
-        files: summary.files,
-        bytes: summary.bytes,
-        safety_backup_path: safety_path.to_string_lossy().to_string(),
-    })
+    match result {
+        Ok(()) => {
+            if let Err(error) = fs::remove_dir_all(&rollback) {
+                log::warn!("Failed to remove completed restore rollback: {}", error);
+            }
+            Ok(RestoreReport {
+                files: summary.files,
+                bytes: summary.bytes,
+                safety_backup_path: safety_path.to_string_lossy().to_string(),
+            })
+        }
+        Err(error) => match restore_rollback(base_dir, &rollback, &moved, &applied) {
+            Ok(()) => {
+                let _ = fs::remove_dir_all(&rollback);
+                Err(format!(
+                    "{}。恢复前安全备份：{}",
+                    error,
+                    safety_path.display()
+                ))
+            }
+            Err(rollback_error) => Err(format!(
+                "{}；回滚失败：{}。恢复前安全备份：{}；回滚目录已保留：{}",
+                error,
+                rollback_error,
+                safety_path.display(),
+                rollback.display()
+            )),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -594,6 +646,30 @@ mod tests {
             fs::read(base.join("memory.json")).unwrap(),
             br#"{"schemaVersion":1,"cards":[]}"#
         );
+    }
+
+    #[test]
+    fn rollback_restores_only_tracked_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("Jenu");
+        let rollback = tmp.path().join("rollback");
+        write(base.join("settings.json").as_path(), b"new");
+        write(rollback.join("settings.json").as_path(), b"original");
+        write(base.join("recent_files.json").as_path(), b"applied");
+        write(base.join("memory.json").as_path(), b"untouched");
+
+        restore_rollback(
+            &base,
+            &rollback,
+            &["settings.json"],
+            &["settings.json", "recent_files.json"],
+        )
+        .unwrap();
+
+        assert_eq!(fs::read(base.join("settings.json")).unwrap(), b"original");
+        assert!(!base.join("recent_files.json").exists());
+        assert_eq!(fs::read(base.join("memory.json")).unwrap(), b"untouched");
+        assert!(!rollback.join("settings.json").exists());
     }
 
     #[test]

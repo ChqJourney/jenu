@@ -1,10 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
 import { pickImagePaths, readUserImageBytes } from "./imageAttachments";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 describe("pickImagePaths", () => {
   beforeEach(() => {
@@ -12,29 +10,13 @@ describe("pickImagePaths", () => {
   });
 
   it("取消选择返回空数组", async () => {
-    vi.mocked(open).mockResolvedValue(null);
+    vi.mocked(invoke).mockResolvedValue([]);
     expect(await pickImagePaths()).toEqual([]);
+    expect(invoke).toHaveBeenCalledWith("choose_user_image_paths");
   });
 
-  it("单选结果归一化为数组", async () => {
-    vi.mocked(open).mockResolvedValue("/pic/a.png");
-    expect(await pickImagePaths()).toEqual(["/pic/a.png"]);
-    expect(open).toHaveBeenCalledWith(
-      expect.objectContaining({
-        multiple: true,
-        directory: false,
-        filters: [
-          {
-            name: "Images",
-            extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"],
-          },
-        ],
-      })
-    );
-  });
-
-  it("多选结果原样返回", async () => {
-    vi.mocked(open).mockResolvedValue(["/a.png", "/b.jpg"]);
+  it("返回后端已授权的图片路径", async () => {
+    vi.mocked(invoke).mockResolvedValue(["/a.png", "/b.jpg"]);
     expect(await pickImagePaths()).toEqual(["/a.png", "/b.jpg"]);
   });
 });

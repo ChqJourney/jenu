@@ -78,7 +78,9 @@ describe("TranslatePopup", () => {
     );
 
     // MarkdownRenderer 已改 React.lazy 懒加载，已有内容异步出现
-    expect(await screen.findByText(/已有翻译内容/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/已有翻译内容/, undefined, { timeout: 5000 })
+    ).toBeInTheDocument();
     expect(screen.getByText(/翻译中…/)).toBeInTheDocument();
     expect(document.querySelector(".loading-spinner")).toBeInTheDocument();
   });

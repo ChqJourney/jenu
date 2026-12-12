@@ -343,7 +343,7 @@
     "backupRestoreTitle": "从备份恢复",
     "backupRestoreConfirm": "恢复将替换当前批注、会话、设置和最近文件。应用会先自动备份当前数据，确认继续吗？",
     "backupRestored": "已恢复 {{files}} 个文件。恢复前数据已备份到：{{path}}",
-    "backupRestoreFailed": "备份恢复失败或重启未完成。若恢复失败，现有数据保持不变；请查看日志。",
+    "backupRestoreFailed": "备份恢复失败或重启未完成：{{error}}",
     "backupRestartPrompt": "数据恢复完成，应用将重启以加载恢复后的数据。",
     "openLogs": "打开日志目录",
     "logLevel": "日志级别",

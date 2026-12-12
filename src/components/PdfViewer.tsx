@@ -43,6 +43,7 @@ import "./PdfViewer.css";
 // 打印链（pdf-lib + pdfjs 栅格兜底）与 PrintModal 懒加载：仅在用户发起
 // 打印时加载；workerSrc 由 services/pdfjs.ts 的 loadPdfjs 统一设置。
 const PrintModal = lazy(() => import("./PrintModal"));
+const EMPTY_PAGE_SESSIONS: InterpretationSession[] = [];
 
 // PageViewportInfo now lives in useViewportManager (the single source of truth
 // for viewport entries). Re-exported here so PdfPage and existing tests can
@@ -61,6 +62,43 @@ export interface PdfViewerHandle {
    * position 同一坐标系）把滚动位置精确到页内该行，缺省滚到页首。
    */
   goToPage: (page: number, pdfY?: number) => void;
+}
+
+export function groupSessionsByPage(
+  annotations: Annotation[],
+  sessions: InterpretationSession[],
+  fileHash?: string,
+  previous = new Map<number, InterpretationSession[]>()
+): Map<number, InterpretationSession[]> {
+  const pagesBySession = new Map<string, Set<number>>();
+  for (const annotation of annotations) {
+    if (fileHash && annotation.fileHash !== fileHash) continue;
+    const pageNum = annotation.position?.page;
+    if (!annotation.sessionId || !pageNum) continue;
+    const pages = pagesBySession.get(annotation.sessionId) ?? new Set<number>();
+    pages.add(pageNum);
+    pagesBySession.set(annotation.sessionId, pages);
+  }
+  const result = new Map<number, InterpretationSession[]>();
+  for (const session of sessions) {
+    for (const page of pagesBySession.get(session.id) ?? []) {
+      const pageSessions = result.get(page) ?? [];
+      pageSessions.push(session);
+      result.set(page, pageSessions);
+    }
+  }
+  for (const [page, pageSessions] of result) {
+    const previousSessions = previous.get(page);
+    if (
+      previousSessions?.length === pageSessions.length &&
+      pageSessions.every(
+        (session, index) => session === previousSessions[index]
+      )
+    ) {
+      result.set(page, previousSessions);
+    }
+  }
+  return result;
 }
 
 interface PdfViewerProps {
@@ -1134,6 +1172,23 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
       void fitToWidth();
     }, [autoFitToWidth, mountRestored, pdf, numPages, fitToWidth]);
 
+    const previousSessionsByPageRef = useRef(
+      new Map<number, InterpretationSession[]>()
+    );
+    const sessionsByPage = useMemo(
+      () =>
+        groupSessionsByPage(
+          annotations ?? [],
+          sessions ?? [],
+          fileHash,
+          previousSessionsByPageRef.current
+        ),
+      [annotations, sessions, fileHash]
+    );
+    useEffect(() => {
+      previousSessionsByPageRef.current = sessionsByPage;
+    }, [sessionsByPage]);
+
     // Determine which pages to render: visible + adjacent
     const renderPages = useMemo(() => {
       const pages = new Set<number>();
@@ -1329,7 +1384,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                   onViewportLoaded={reportViewportLoaded}
                   annotations={annotations}
                   highlightedAnnotationId={highlightedAnnotationId}
-                  sessions={sessions}
+                  sessions={sessionsByPage.get(p) ?? EMPTY_PAGE_SESSIONS}
                   onAnnotationUpdate={onAnnotationUpdate}
                   onAnnotationDelete={onAnnotationDelete}
                   onExplainClick={handleExplainClick}

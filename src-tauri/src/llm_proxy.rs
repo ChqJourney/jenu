@@ -27,6 +27,11 @@ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// 读完」的总时长，思考型模型的长流式输出很容易超限被强制腰斩。
 const CHUNK_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
+// 网络输入不能控制分配规模。正常 OpenAI 兼容响应的并行工具调用很少，
+// 超限条目直接丢弃；单行 SSE 也不允许无限占用内存。
+const MAX_TOOL_CALL_ACCUMULATORS: usize = 64;
+const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
+
 /// 构建 LLM 流式请求的 HTTP client。只设 connect_timeout，不设总超时；
 /// 流停滞由 pump_sse_stream 的逐 chunk 读超时（CHUNK_READ_TIMEOUT）兜底。
 fn build_http_client() -> Result<reqwest::Client, String> {
@@ -680,6 +685,10 @@ fn parse_sse_line(
             {
                 for tc in tool_calls {
                     let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                    if index >= MAX_TOOL_CALL_ACCUMULATORS {
+                        log::warn!("Discarding tool_call with excessive index: {}", index);
+                        continue;
+                    }
                     if accumulators.len() <= index {
                         accumulators.resize_with(index + 1, ToolCallAcc::default);
                     }
@@ -750,10 +759,21 @@ pub async fn chat_completions_stream(
 
     // Load settings to get baseUrl + model
     let base_dir = crate::paths::app_data_dir(&app)?;
+    let key_reentry_required = crate::key_reentry_required(&base_dir);
     let settings =
         tauri::async_runtime::spawn_blocking(move || crate::load_settings_from_disk(&base_dir))
             .await
             .map_err(|e| format!("Failed to load settings: {}", e))??;
+
+    if key_reentry_required {
+        cleanup();
+        let _ = on_event.send(StreamEvent::Error {
+            error: LlmError::Auth {
+                detail: "恢复备份后需重新输入 API Key".into(),
+            },
+        });
+        return Ok(());
+    }
 
     let base_url = settings.llm.base_url.trim_end_matches('/').to_string();
     let model = settings.llm.model.clone();
@@ -951,6 +971,18 @@ async fn pump_sse_stream_with_timeout<S, B, E>(
         match next_item {
             Some(Ok(chunk)) => {
                 buffer.extend_from_slice(chunk.as_ref());
+                let first_line_too_long = match buffer.iter().position(|&b| b == b'\n') {
+                    Some(newline) => newline > MAX_SSE_LINE_BYTES,
+                    None => buffer.len() > MAX_SSE_LINE_BYTES,
+                };
+                if first_line_too_long {
+                    let _ = on_event.send(StreamEvent::Error {
+                        error: LlmError::Network {
+                            detail: "SSE 单行数据超过 1 MB 上限".to_string(),
+                        },
+                    });
+                    return;
+                }
 
                 // 字节层切出完整行（含结尾 '\n'），残余部分留在 buffer
                 // 与后续 chunk 拼合。完整行必然字符边界对齐，此时解码安全。
@@ -1048,12 +1080,15 @@ pub async fn test_connection(
                 Some(key)
             } else {
                 let base_dir = crate::paths::app_data_dir(&app)?;
+                let key_reentry_required = crate::key_reentry_required(&base_dir);
                 let current = tauri::async_runtime::spawn_blocking(move || {
                     crate::load_settings_from_disk(&base_dir)
                 })
                 .await
                 .map_err(|e| format!("Failed to load settings: {}", e))??;
-                if !crate::stored_key_base_url_allowed(&p.platform_id, &p.base_url, &current) {
+                if key_reentry_required
+                    || !crate::stored_key_base_url_allowed(&p.platform_id, &p.base_url, &current)
+                {
                     return Ok(serde_json::json!({
                         "success": false,
                         "model": p.model,
@@ -1071,12 +1106,22 @@ pub async fn test_connection(
         }
         None => {
             let base_dir = crate::paths::app_data_dir(&app)?;
+            let key_reentry_required = crate::key_reentry_required(&base_dir);
             let settings = tauri::async_runtime::spawn_blocking(move || {
                 crate::load_settings_from_disk(&base_dir)
             })
             .await
             .map_err(|e| format!("Failed to load settings: {}", e))??;
 
+            if key_reentry_required {
+                return Ok(serde_json::json!({
+                    "success": false,
+                    "model": settings.llm.model,
+                    "error": LlmError::Auth {
+                        detail: "恢复备份后需重新输入 API Key".into(),
+                    },
+                }));
+            }
             let api_key = state
                 .api_key_storage
                 .retrieve(&settings.platform_id)
@@ -1780,6 +1825,15 @@ mod tests {
     }
 
     #[test]
+    fn parse_sse_discards_excessive_tool_call_index() {
+        let events = send_lines(&[
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":1000000000,"id":"bad","function":{"name":"read_pdf_page"}}]}}]}"#,
+            r#"data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#,
+        ]);
+        assert!(events.is_empty());
+    }
+
+    #[test]
     fn parse_sse_merges_parallel_tool_calls_by_index() {
         let events = send_lines(&[
             r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","function":{"name":"read_pdf_page"}},{"index":1,"id":"call_b","function":{"name":"search_in_pdf"}}]}}]}"#,
@@ -1857,6 +1911,30 @@ mod tests {
                     if name == "search_in_pdf" && call_id == "call_9"
             )));
             assert!(guard.iter().any(|e| matches!(e, StreamEvent::Done)));
+        });
+    }
+
+    #[test]
+    fn pump_rejects_overlong_sse_line() {
+        block_on(async {
+            let (channel, events) = test_channel();
+            let cancel_flag = Arc::new(AtomicBool::new(false));
+            let stream = futures_util::stream::iter(vec![Ok::<_, String>(vec![
+                b'a';
+                MAX_SSE_LINE_BYTES
+                    + 1
+            ])]);
+
+            pump_sse_stream(stream, &cancel_flag, &channel).await;
+
+            let guard = events.lock().unwrap();
+            assert!(guard.iter().any(|e| matches!(
+                e,
+                StreamEvent::Error {
+                    error: LlmError::Network { .. }
+                }
+            )));
+            assert!(!guard.iter().any(|e| matches!(e, StreamEvent::Done)));
         });
     }
 

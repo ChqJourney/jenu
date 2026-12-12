@@ -18,7 +18,8 @@ async function setupTauriMock(
       const arrayBuffer = new Uint8Array(bytes).buffer;
       (window as any).__TAURI_INTERNALS__ = {
         invoke: async (cmd: string) => {
-          if (cmd === "plugin:dialog|open") return returnPath;
+          if (cmd === "plugin:dialog|open" || cmd === "choose_document_path")
+            return returnPath;
           if (cmd === "read_pdf_bytes") return arrayBuffer;
           if (cmd === "load_pdf_data")
             return { annotations: [], sessionIds: [] };

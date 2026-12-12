@@ -233,6 +233,13 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
         .await
         .map(|m| m.len())
         .unwrap_or(0);
+    if total_size > 0 && start_from > total_size {
+        discard_tmp_download(&tmp_path).await;
+        start_from = 0;
+    }
+    // 上次可能已下载完整、但在解压或校验阶段失败。完整 tmp 不应再发
+    // Range: bytes=<total>-（服务器会返回 416），直接进入落地校验。
+    let complete_tmp = total_size > 0 && start_from == total_size;
 
     emit_progress(
         &app_handle,
@@ -245,7 +252,7 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
     let mut retries = 0;
     let mut downloaded = start_from;
 
-    while retries <= MAX_RETRIES {
+    while retries <= MAX_RETRIES && !complete_tmp {
         let mut request = client.get(dict_download_url());
         if start_from > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={}-", start_from));
@@ -437,12 +444,15 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
             Some("正在校验词典包...".to_string()),
         );
         let tmp_path_clone = tmp_path.clone();
-        tauri::async_runtime::spawn_blocking(move || {
+        let hash_check = tauri::async_runtime::spawn_blocking(move || {
             verify_file_hash(&tmp_path_clone, EXPECTED_DICT_ZIP_SHA256)
         })
         .await
-        .map_err(|e| format!("Dictionary zip hash verification task failed: {}", e))?
-        .map_err(|e| format!("Dictionary zip hash verification failed: {}", e))?;
+        .map_err(|e| format!("Dictionary zip hash verification task failed: {}", e))?;
+        if let Err(e) = hash_check {
+            discard_tmp_download(&tmp_path).await;
+            return Err(format!("Dictionary zip hash verification failed: {}", e));
+        }
     }
 
     emit_progress(
@@ -467,12 +477,15 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
     let tmp_path_clone = tmp_path.clone();
     let extract_dir_clone = extract_dir.clone();
     let final_path_clone = final_path.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let extraction = tauri::async_runtime::spawn_blocking(move || {
         extract_sqlite(&tmp_path_clone, &extract_dir_clone, &final_path_clone)
     })
     .await
-    .map_err(|e| format!("Extraction task failed: {}", e))?
-    .map_err(|e| format!("Failed to extract dictionary: {}", e))?;
+    .map_err(|e| format!("Extraction task failed: {}", e))?;
+    if let Err(e) = extraction {
+        discard_tmp_download(&tmp_path).await;
+        return Err(format!("Failed to extract dictionary: {}", e));
+    }
 
     emit_progress(
         &app_handle,
@@ -485,6 +498,7 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
     // Verify the extracted file is a valid SQLite database by opening it.
     if let Err(e) = verify_sqlite_dict(&final_path) {
         remove_corrupt_dict_file(&final_path);
+        discard_tmp_download(&tmp_path).await;
         return Err(e);
     }
 
@@ -498,6 +512,7 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
         .map_err(|e| format!("Dictionary SQLite hash verification task failed: {}", e))?;
         if let Err(e) = hash_check {
             remove_corrupt_dict_file(&final_path);
+            discard_tmp_download(&tmp_path).await;
             return Err(format!("Dictionary SQLite hash verification failed: {}", e));
         }
     }
@@ -512,6 +527,14 @@ pub async fn download_dictionary(app_handle: tauri::AppHandle) -> Result<(), Str
 
     emit_progress(&app_handle, "done", downloaded, total_size, None);
     Ok(())
+}
+
+async fn discard_tmp_download(tmp_path: &std::path::Path) {
+    if let Err(e) = tokio::fs::remove_file(tmp_path).await {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            log::warn!("Failed to remove rejected dictionary download: {}", e);
+        }
+    }
 }
 
 /// 校验解压出的文件是含 stardict 表的有效 SQLite 数据库。

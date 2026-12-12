@@ -33,6 +33,16 @@ describe("MarkdownRenderer", () => {
     expect(screen.getByText("第二段")).toBeInTheDocument();
   });
 
+  it("strips overlay and positioning styles from raw HTML", () => {
+    render(
+      <MarkdownRenderer
+        content={`<div style="position:fixed;inset:0;z-index:99999;background:#fff">overlay</div>`}
+      />
+    );
+
+    expect(screen.getByText("overlay")).not.toHaveAttribute("style");
+  });
+
   it("renders GFM tables in a horizontal scroll container", () => {
     const content = `| 项目 | 值 |
 |------|-----|
@@ -180,6 +190,18 @@ describe("MarkdownRenderer", () => {
     expect(text).toHaveAttribute("dominant-baseline", "middle");
     expect(text?.querySelector("tspan")).toHaveAttribute("dx", "8");
     expect(text?.querySelector("tspan")).toHaveAttribute("dy", "3");
+  });
+
+  it("strips unsafe styles in SVG source previews while preserving presentation", () => {
+    const content = `\`\`\`svg
+<svg style="position:fixed;z-index:9999;fill:red"><rect width="10" height="10" /></svg>
+\`\`\``;
+    render(<MarkdownRenderer content={content} />);
+
+    const svg = document.querySelector(".markdown-svg-stage svg");
+    expect(svg?.getAttribute("style")).toContain("fill");
+    expect(svg?.getAttribute("style")).not.toContain("position");
+    expect(svg?.getAttribute("style")).not.toContain("z-index");
   });
 
   it("renders a closed SVG fence as a preview", () => {

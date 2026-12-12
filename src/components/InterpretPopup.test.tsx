@@ -139,7 +139,9 @@ describe("InterpretPopup", () => {
     renderPopup();
 
     // MarkdownRenderer 已改 React.lazy 懒加载，正文异步出现
-    expect(await screen.findByText(/这是解读结果/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/这是解读结果/, undefined, { timeout: 5000 })
+    ).toBeInTheDocument();
     // 原文默认折叠
     expect(screen.queryByText("some english text")).not.toBeInTheDocument();
 

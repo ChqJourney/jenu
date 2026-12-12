@@ -102,7 +102,7 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
         cmd: string,
         args?: Record<string, unknown>
       ): Promise<unknown> => {
-        if (cmd === "plugin:dialog|open") {
+        if (cmd === "plugin:dialog|open" || cmd === "choose_document_path") {
           return dialogQueue.length > 0 ? dialogQueue.shift() : null;
         }
         if (cmd === "plugin:dialog|ask" || cmd === "plugin:dialog|confirm") {

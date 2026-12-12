@@ -12,7 +12,10 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import type { Root } from "mdast";
 import { normalizeAiMarkdown } from "../services/aiMarkdown";
-import { markdownSanitizeSchema } from "../services/markdownSanitize";
+import {
+  markdownSanitizeSchema,
+  rehypeSanitizeSvgStyles,
+} from "../services/markdownSanitize";
 import "katex/dist/katex.min.css";
 import { useModal } from "../hooks/useModal";
 import { copyToClipboard } from "../utils/clipboard";
@@ -173,7 +176,11 @@ function SvgPreview({
     ) : (
       <ReactMarkdown
         remarkPlugins={sourcePlugin ? [sourcePlugin] : []}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
+        rehypePlugins={[
+          rehypeRaw,
+          rehypeSanitizeSvgStyles,
+          [rehypeSanitize, markdownSanitizeSchema],
+        ]}
         components={{
           svg: ({ node: _node, ...props }) => <svg {...props} />,
         }}
@@ -489,6 +496,7 @@ function MarkdownRenderer({
           rehypePlugins={[
             rehypeRaw,
             citationPlugin,
+            rehypeSanitizeSvgStyles,
             [rehypeSanitize, markdownSanitizeSchema],
             rehypeKatex,
           ]}

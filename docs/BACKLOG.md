@@ -4,12 +4,12 @@
 
 ## 确认未修复的工程项（2026-10-11 核实仍存在）
 
-### 1. LLM 流 Channel 发送失败被吞，前端断开后白烧 token（原编号 M-B5）
+### 1. LLM 流在前端放弃消费后可能白烧 token（原编号 M-B5，2026-12-12 修正机制）
 
-- 位置：`src-tauri/src/llm_proxy.rs`（所有 `let _ = on_event.send(...)` 调用点）。
-- 问题：webview 刷新/关闭/前端主动放弃后，Channel receiver 已 drop，`send` 持续失败但后端无感知，继续把整条流（含计费 token）跑完，`cancel_tokens` 条目也要等流自然结束才清理。
-- 触发场景：流式过程中 webview 崩溃重载、前端侧提前 drop channel。
-- 修复方向：在 SSE 解析/泵送循环中检测 `send` 返回 `Err`，直接终止循环并走 cleanup。
+- 位置：`src-tauri/src/llm_proxy.rs`（所有 `let _ = on_event.send(...)` 调用点）与 `src/services/llm.ts` 的取消入口。
+- 已核实机制：Tauri 2 的 `Channel::send` 调用 `webview.eval`；JS 侧 Channel 回调被丢弃但 webview 仍存活时，后端仍得到 `Ok`，不存在可检测的“receiver 已 drop → send 持续 Err”信号。webview 未注册时，大载荷分支也直接返回 `Ok`。
+- 问题：前端主动放弃且未调用 `cancel_chat_completions` 时，后端会继续把整条流（含计费 token）跑完；webview 销毁导致的真实 `send Err` 目前也被吞掉。
+- 修复方向：前端所有放弃路径都显式调用 `cancel_chat_completions`；后端在 `send` 返回 `Err` 时终止泵送并清理，但这只能覆盖 webview 销毁，不能替代前端取消。
 
 ### 2. 词典下载 sha256 完整性校验未启用（原编号 M-B7 残余）
 

@@ -30,7 +30,7 @@
 - 解读生成蓝色标记（生成中带呼吸态），点击标记打开 InterpretPopup 内联展示解读结果（流式/错误态、原文折叠、查看解读/重新解读/删除）；发起解读 / 自定义解读发送 / 重新解读后右侧面板直接进入新会话 chatbox 观看流式输出（`expandSessionRequest`，与自由提问一致）；右侧面板展示可点击跳转的解读记录（页码+类型徽章+LLM 一句话摘要，支持「当前文档/所有已打开 Tab/全部文档」范围下拉、排序下拉（最近活动/创建时间/按页码，按页码仅当前文档范围可选，选择持久化到 settings）与面板内删除会话），支持多轮追问。
 - 自定义解读：把多个暂存片段一次性发给 LLM。暂存区按钮常驻显示片段数量并直达弹窗；解读要求弹窗内置可勾选片段清单（默认全选）与解读方式预设下拉（选中即把预定义 prompt 填入输入框，可继续编辑，手动编辑后回到「自由提问」，模板文案在 locales 的 `customInterpret.presets.*` 段），仅能通过「取消」/「发送」关闭；暂存不落盘为有意设计。
 - 无选区自由提问：解读记录 tab 列表态底部常驻提问输入框（Enter 发送，无打开 PDF 时禁用），创建 `action: "custom"` + 空 `sources` 的会话并直接切入 chatbox 流式输出；会话经 `anchorFileHash`/`anchorFileName`（创建时 focused tab 快照）锚定到当前文档——归属过滤（`sessionBelongsToHashes`）、sessionIds 持久化反查、列表「提问」徽章与来源行回退都认锚点；Agent Tools 门控天然放行（action 为 custom）。system prompt 走专用模板（`llm.askWithToolsPrompt` / `llm.askNoToolsPrompt`，按 toolsEnabled 分流）：开启时引导模型主动 `list_open_documents` / `search_in_document` 查证当前文档，关闭时声明无法访问文档并引导用户开启；tools 关闭时提问框下方还有一行 UI 提示（`chat.askToolsHint`）。
-- 提问 / 追问图片附件：仅当前平台模型 `modelSupportsVision()` 为 true 时提问框（AskInput）与追问框（FollowUpInput）显示图片入口（`visionCapable` prop，App 层计算）；支持系统对话框选择（png/jpg/jpeg/webp/gif/bmp，经 `read_user_image` 读字节）与剪贴板粘贴截图，最多 3 张，缩略图可单张删除，允许只发图（空文本用 `chat.askImageOnly` 兜底 prompt）。图片统一 canvas 转码 JPEG（铺白底、最长边 2048、quality 0.85，与截图工具参数一致），经 `save_session_image` 落盘 sessions 目录，user 消息持久化 `images` 文件名引用；发送时 `buildApiMessages` 的 userImageSpots 异步读盘把 content 改写为 parts（`hydrateUserImages`，图片只能出现在 user 消息），追问/重载同样回放；chatbox 中 user 消息渲染缩略图组（MessageImages，点击打开大图预览，支持 Escape / 点击遮罩 / 关闭按钮退出），分享导出以 `share.imagesLine` 占位行标注数量。
+- 提问 / 追问图片附件：仅当前平台模型 `modelSupportsVision()` 为 true 时提问框（AskInput）与追问框（FollowUpInput）显示图片入口（`visionCapable` prop，App 层计算）；支持系统对话框选择（png/jpg/jpeg/webp/gif/bmp，经后端 `choose_user_image_paths` 授权后由 `read_user_image` 读字节）与剪贴板粘贴截图，最多 3 张，缩略图可单张删除，允许只发图（空文本用 `chat.askImageOnly` 兜底 prompt）。图片统一 canvas 转码 JPEG（铺白底、最长边 2048、quality 0.85，与截图工具参数一致），经 `save_session_image` 落盘 sessions 目录，user 消息持久化 `images` 文件名引用；发送时 `buildApiMessages` 的 userImageSpots 异步读盘把 content 改写为 parts（`hydrateUserImages`，图片只能出现在 user 消息），追问/重载同样回放；chatbox 中 user 消息渲染缩略图组（MessageImages，点击打开大图预览，支持 Escape / 点击遮罩 / 关闭按钮退出），分享导出以 `share.imagesLine` 占位行标注数量。
 - 批注和解读记录按 PDF 文件 SHA-256 hash 持久化到本地 AppData。
 - 打印（工具栏按钮 / Ctrl/Cmd+P）：弹窗可选页码范围（全部 / 当前页 / 自定义范围）与上纸内容（翻译批注、批注，均可独立勾选，默认都开）；生成带批注贴图的新 PDF（优先矢量直绘保留原页面，pdf-lib 解析失败、源文件加密（pdf-lib 无解密能力，重存会带出密文与 /Encrypt 尾条款）或内容对象丢失时自动降级为 pdfjs 整页栅格化，保证任何能打开的 PDF 都能正确打印；批注按屏幕浮层样式与位置 canvas 光栅化贴入，含用户拖动过的位置），用平台指定阅读器打开打印（macOS 预览 / Windows Edge，刻意不走系统默认 PDF 关联——若默认阅读器是本应用自身会回环成新 tab），也可导出带批注的 PDF 文件。
 - 解读 / 自定义解读会话可分享：会话头部「分享」下拉支持复制结构化 Markdown 到剪贴板或导出 .md 文件（原文片段以引用块 + 来源行展示，有来源时跳过模板 prompt、无来源的自由提问会话保留首条提问，tool 消息 / 思考内容一律跳过，见 `services/share.ts`）。
@@ -357,19 +357,20 @@ cd src-tauri && cargo test
 - `delete_session(sessionId: string)`：删除会话文件及关联的截图图片目录。
 - `save_session_image(sessionId: string, data: Vec<u8>)`：会话图片（截图工具 / 用户上传附件）原子落盘到 `sessions/{session_id}/`（前端按 `Array.from(bytes)` 传输，同 `export_binary_file` 约定），返回文件名引用。
 - `read_session_image(sessionId: string, file: string)`：读回会话图片字节（`file` 仅允许纯文件名，防路径穿越），追问回放图片消息与 chatbox 缩略图用。
-- `read_user_image(filePath: string)`：读取用户经系统对话框选择的图片字节（提问/追问附件用）；扩展名白名单 png/jpg/jpeg/webp/gif/bmp + 20MB 上限（metadata 先查），不走 PDF 授权白名单。
-- `authorize_pdf_path(filePath: string)`：将用户通过对话框选择的 PDF 路径加入后端授权白名单，`read_pdf_bytes` / `get_pdf_hash` 会校验该白名单；要求文件真实存在，白名单与校验两侧均以 canonicalize 后的路径比对（防符号链接 / `..` 别名绕过）。
-- `authorize_document_path` / `read_document_bytes` / `get_document_hash` / `get_document_file_size`：PDF 以外格式的对应通用命令，复用同一授权与 hash 缓存；DOCX 读取前校验 ZIP 条目数、压缩 / 解压大小。PDF 打开链路保留原命令作为兼容薄路径。
+- `choose_document_path()`：后端拉起系统文档对话框，选中真实存在的 PDF / Markdown / DOCX 后直接以 canonical 路径入白名单，webview 不能再单独伪造对话框授权。
+- `choose_user_image_paths()` / `read_user_image(filePath: string)`：后端系统对话框多选图片并授权；读取仅限已授权路径，扩展名白名单 png/jpg/jpeg/webp/gif/bmp + 20MB 上限（metadata 先查）。
+- `authorize_pdf_path(filePath: string)` / `authorize_document_path(filePath: string)`：优先复用当前白名单或已有最近文件记录（重启后也有效），仅对无法验证来源的新路径弹原生确认。文件关联由 `notify_open_pdf` 授权，原生拖放由后端 `on_window_event` 的 Drop 事件授权，均不重复询问。`read_pdf_bytes` / `get_pdf_hash` 及通用文档命令均校验白名单，消除符号链接 / `..` 别名绕过。
+- `read_document_bytes` / `get_document_hash` / `get_document_file_size`：PDF 以外格式的通用读取与元数据命令，复用同一授权与 hash 缓存；DOCX 读取前校验 ZIP 条目数、压缩 / 解压大小。PDF 打开链路保留原命令作为兼容薄路径。
 - `read_document_resource(filePath, resourcePath)`：读取 Markdown 相对图片；只允许 Markdown 所在目录内的常见图片，canonicalize 防目录穿越，单资源上限 20MB，拒绝绝对路径与远程资源。
 - `load_settings()` / `save_settings(settings: AppSettings)`：加载 / 保存应用设置（LLM 平台/模型 + 目标语言 + Agent Tools 总开关 + 联网搜索开关 + 相关解读记忆开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion）；`load_settings` 返回前强制 `apiKey=""`，Key 只经系统钥匙串按平台读写。
 - `load_memory` / `upsert_memory` / `delete_memory` / `clear_memory` / `rekey_memory`：读取、校验并原子更新 `memory.json`；单会话一卡，500 条后不自动清理，重新解读经 rekey 保留用户编辑内容或标记待更新。
-- `load_recent_files()` / `save_recent_files(files: RecentFile[])`：加载 / 保存最近打开文件列表（`RecentFile` 含 `pinned` 置顶与 `lastPage` 阅读页码字段，旧数据通过 `#[serde(default)]` 兼容）。
-- `check_files_exist(paths: string[])`：批量检查文件是否仍存在于磁盘，最近文件面板用它置灰已移动/删除的条目。
+- `load_recent_files()` / `save_recent_files(files: RecentFile[])`：加载 / 保存最近打开文件列表（`RecentFile` 含 `pinned` 置顶与 `lastPage` 阅读页码字段，旧数据通过 `#[serde(default)]` 兼容）；保存只接受既有条目或本次已授权路径，阻止 webview 写入任意新路径。
+- `check_files_exist(paths: string[])`：仅对既有最近文件或已授权路径检查磁盘存在性，未授权路径一律返回 false，供面板置灰已移动/删除的条目。
 - `export_text_file(file_path: string, content: string)`：把用户经系统保存对话框选定的路径写入文本文件（解读分享导出 .md、AI 回答 SVG 图导出 .svg 使用，原子写入，不走 PDF 授权白名单）；扩展名白名单 .md/.txt/.svg，拒绝写入 AppData 内部路径。
 - `export_binary_file(file_path: string, data: Vec<u8>)`：同上但写二进制（带批注打印 PDF 导出，扩展名白名单 .pdf）；data 经 serde_json 数组传输（前端 `Array.from(bytes)`，嵌套 Uint8Array 会被序列化成对象不能用）。
-- `export_data_backup(file_path)` / `restore_data_backup(file_path)`：导出 / 恢复完整持久化用户数据 ZIP。导出目标限 .zip 且拒绝 AppData 内部路径；备份含 annotations / sessions / 图片 / settings / recent_files，settings 的 apiKey 强制清空。恢复校验 manifest 格式版本、路径白名单、文件清单、JSON 和 SHA-256，先生成恢复前 ZIP，再经 staging + rollback 替换；不触碰 logs / dict / print。
+- `export_data_backup(file_path)` / `restore_data_backup(file_path)`：导出 / 恢复完整持久化用户数据 ZIP。导出目标限 .zip 且拒绝 AppData 内部路径；备份含 annotations / sessions / 图片 / settings / recent_files，settings 的 apiKey 强制清空。恢复校验 manifest 格式版本、路径白名单、文件清单、JSON 和 SHA-256，先生成恢复前 ZIP，再经 staging + rollback 替换；回滚只处理实际移动 / 应用的条目且最多执行一次，失败保留 rollback 目录并报告安全备份路径。恢复前写入 `key-reentry-required` 标记（失败 / 崩溃时保守保留），旧钥匙串 Key 在用户重新输入前不可用于聊天或连接测试。不触碰 logs / dict / print。
 - `open_print_file(request: ipc::Request)`：接收 IPC 原始字节（前端 `invoke(cmd, bytes)`），落盘 `<AppData>/Jenu/print/`（文件名带纳秒+序号唯一后缀，先写新文件再清理 mtime 早于 10 分钟宽限期的旧 pdf，保护刚 spawn 给阅读器的文件）后用平台指定阅读器打开（macOS `open -a Preview` / Windows 经 `rundll32 url.dll,FileProtocolHandler` 调起 `microsoft-edge:` 协议打开 Edge——刻意不走 `cmd /c start`，cmd 的 %var% 变量扩展会吃掉 URL 中非 ASCII 用户名的百分号编码），不走系统默认 PDF 关联防止回环到本应用。
-- `open_path(path: string)`：仅允许打开 `http://` / `https://` URL，禁止本地文件路径与目录。
+- `open_path(path: string)`：解析并规范化 URL，仅允许带 host 的 `http://` / `https://`，禁止本地路径；Windows 通过 `open` crate 的 `shellexecute-on-windows` / ShellExecuteExW 打开，不经过 `cmd /c start`，恶意文档不能借引号与 `&` 注入命令。
 - `open_logs_dir()`：打开应用日志目录，供用户导出排查。
 - `check_dictionary()`：检查本地 ECDICT 词典是否存在及大小。
 - `download_dictionary()`：下载 ECDICT SQLite 词典（支持断点续传），通过 `dictionary-download-progress` event 推送进度。
@@ -403,6 +404,7 @@ cd src-tauri && cargo test
     ├── print/
     │   └── Jenu-print-{nanos}-{seq}.pdf  # 打印临时文件（文件名唯一；open_print_file 先写新文件，再清理 mtime 早于 10 分钟宽限期的旧 pdf）
     ├── memory.json                # 轻量相关解读卡片（schemaVersion + cards，最多 500 条，损坏时保留备份）
+    ├── key-reentry-required       # 备份恢复后的旧 Key 禁用标记（不纳入备份，重新输入 Key 后删除）
     ├── settings.json              # LLM 平台/模型 + 目标语言 + Agent Tools 开关 + 联网搜索开关 + 相关解读记忆开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion（已读过更新内容的版本号）
     └── recent_files.json          # 最近打开文件列表
 ```
@@ -597,7 +599,7 @@ runSessionStream（usePersistence.ts）
 - **API Key 存储**：API Key 通过 Rust `keyring` crate 按平台分条目存入系统钥匙串，Jenu 服务名为 `com.photonee.jenu`，用户名为 `llm_api_key_{platform_id}`。首次读取不到新条目时，从 `com.photonee.specreader` 的对应平台条目或旧单条目复制，原条目不删除；在 Jenu 中删除 Key 会写入 `specreader_key_deleted_{platform_id}` 标记，防止下次读取时旧 Key 被自动恢复。`settings.json` 中只保留空占位，且 `load_settings` 返回前强制 `apiKey=""`，Key 不回传 webview（LLM 请求走后端代理）。钥匙串不可用时 `save_settings` 会明确拒绝保存并返回错误，不回退明文存储。
 - **Base URL 强制 https**：后端发 LLM 请求前校验 baseUrl scheme，明文 `http://` 仅放行 localhost / 127.0.0.1 / ::1（本地网关），其余拒绝并以 `insecureBaseUrl` 错误提示（见 §6.3 与 `llmError.ts`）。空 `apiKey` 沿用钥匙串 Key 时，目标只能是平台官方端点或当前已保存配置的同源地址；切换到新的自定义源必须重新输入 Key，防止被污染的 webview 改 Base URL 后经后端代理外发已有 Key。
 - **不要在前端日志中打印 API Key 或完整文件内容**；`services/logs.ts` 的 `redactSensitiveInfo` 会统一脱敏 `sk-` / `Bearer` / 主目录路径。
-- Tauri CSP 已配置（`tauri.conf.json`：`default-src 'self'`；`connect-src 'self'` + localhost，不含 `https:`——webview 无任何外联需求，引入新的外部资源时需同步收紧）。webview 视为半信任面：导出命令限扩展名白名单 + 拒绝 AppData 内部路径，PDF 授权要求文件真实存在且按 canonicalize 路径比对。联网搜索/抓取请求同样只经后端 `web_tools.rs` 代理发出（DeepSeek Key 不进 webview），webview CSP 无需放开。
+- Tauri CSP 已配置（`tauri.conf.json`：`default-src 'self'`；`connect-src 'self'` + localhost，不含 `https:`——webview 无任何外联需求，引入新的外部资源时需同步收紧）。webview 视为半信任面：导出命令限扩展名白名单 + 拒绝 AppData 内部路径；文档与图片读取要求文件真实存在、按 canonicalize 路径比对，并须来自后端原生对话框、原生拖放、文件关联、已有最近文件记录或兜底原生确认，CSP 不作为已读内容无法经后端代理外发的兜底。联网搜索/抓取请求同样只经后端 `web_tools.rs` 代理发出（DeepSeek Key 不进 webview），webview CSP 无需放开。
 
 ## 10. 常见改动注意事项
 
@@ -622,6 +624,7 @@ runSessionStream（usePersistence.ts）
 - 解压防 zip 炸弹：总解压大小上限 1.5GB；预留 sha256 校验常量（当前为空串，跳过校验）。
 - 解压后的 SQLite 文件通过文件头魔数 `SQLite format 3\0` 定位，不依赖 zip 内的文件名（避免中文文件名编码问题）。
 - 解压后的校验（`verify_sqlite_dict` 查 stardict 表 + sha256）任一分支失败，都会在返回 Err 前删除 final_path 上的残留损坏文件（`remove_corrupt_dict_file`），否则 `download_dictionary` 因 final_path.exists() 直接返回成功、下载永久锁死。
+- tmp 已等于 HEAD 声明总长时直接进校验，不再发送会产生 416 的 `Range: bytes=<total>-`；超过总长则删除重下。解压、ZIP / SQLite 校验等终止性失败会删除 tmp，避免完整坏包让后续每次下载都锁死；网络中断的部分 tmp 仍保留续传。
 - 替换词库时，建议同时删除旧 `ecdict.sqlite` 与 `.tmp`，并清空 `DICT_CONNECTION` 缓存。
 
 ### 10.4 修改 Prompt
@@ -686,7 +689,7 @@ cd src-tauri && cargo test
 
 ## 13. 版本信息
 
-- 前端版本：`1.4.0`
-- Tauri 应用版本：`1.4.0`
+- 前端版本：`0.4.0`
+- Tauri 应用版本：`0.4.0`
 - 产品名称：`解牛 · Jenu`
 - 应用标识：`com.photonee.jenu`

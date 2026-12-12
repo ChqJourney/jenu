@@ -1,4 +1,11 @@
-import { forwardRef, lazy, Suspense, useImperativeHandle, useRef } from "react";
+import {
+  forwardRef,
+  lazy,
+  Suspense,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import PdfViewer, { type PdfViewerHandle } from "./PdfViewer";
 import {
   detectDocumentFormat,
@@ -35,6 +42,42 @@ const DocumentViewer = forwardRef<DocumentViewerHandle, DocumentViewerProps>(
       },
     }));
 
+    const handlePdfSelection = useCallback(
+      (
+        tabId: string,
+        text: string,
+        page: number,
+        position: {
+          x: number;
+          y: number;
+          pdfX: number;
+          pdfY: number;
+          width?: number;
+          height?: number;
+        }
+      ) => {
+        onSelection?.(tabId, {
+          text,
+          x: position.x,
+          y: position.y,
+          page,
+          pdfX: position.pdfX,
+          pdfY: position.pdfY,
+          width: position.width,
+          height: position.height,
+          format: "pdf",
+          location: pdfLocation(
+            page,
+            position.pdfX,
+            position.pdfY,
+            position.width,
+            position.height
+          ),
+        });
+      },
+      [onSelection]
+    );
+
     if (format === "markdown" || format === "docx") {
       const Viewer = format === "markdown" ? MarkdownViewer : DocxViewer;
       return (
@@ -57,26 +100,7 @@ const DocumentViewer = forwardRef<DocumentViewerHandle, DocumentViewerProps>(
         ref={pdfRef}
         filePath={filePath}
         onPdfLoaded={onDocumentLoaded}
-        onSelection={(tabId, text, page, position) => {
-          onSelection?.(tabId, {
-            text,
-            x: position.x,
-            y: position.y,
-            page,
-            pdfX: position.pdfX,
-            pdfY: position.pdfY,
-            width: position.width,
-            height: position.height,
-            format: "pdf",
-            location: pdfLocation(
-              page,
-              position.pdfX,
-              position.pdfY,
-              position.width,
-              position.height
-            ),
-          });
-        }}
+        onSelection={handlePdfSelection}
       />
     );
   }

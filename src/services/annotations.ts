@@ -96,12 +96,17 @@ export function getAnnotationFormat(annotation: Annotation): DocumentFormat {
   return annotation.format ?? "pdf";
 }
 
-export async function authorizePdfPath(filePath: string): Promise<void> {
-  if (!filePath) return;
+export async function chooseDocumentPath(): Promise<string | null> {
+  return invoke<string | null>("choose_document_path");
+}
+
+export async function authorizePdfPath(filePath: string): Promise<boolean> {
+  if (!filePath) return false;
   try {
-    await invoke("authorize_pdf_path", { filePath });
+    return await invoke<boolean>("authorize_pdf_path", { filePath });
   } catch (err) {
     error(`Failed to authorize PDF path: ${err}`);
+    return false;
   }
 }
 
@@ -124,8 +129,10 @@ export async function readPdfBytes(filePath: string): Promise<Uint8Array> {
   return new Uint8Array(buffer);
 }
 
-export async function authorizeDocumentPath(filePath: string): Promise<void> {
-  await invoke("authorize_document_path", { filePath });
+export async function authorizeDocumentPath(
+  filePath: string
+): Promise<boolean> {
+  return invoke<boolean>("authorize_document_path", { filePath });
 }
 
 export async function getDocumentHash(filePath: string): Promise<string> {

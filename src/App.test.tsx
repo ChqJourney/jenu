@@ -74,6 +74,7 @@ vi.mock("./services/llm", async () => {
 
 const lastAnnotations = vi.fn();
 const lastInitialState = vi.fn();
+const lastViewerCallbacks = vi.fn();
 
 vi.mock("./components/PdfViewer", () => ({
   default: React.forwardRef(
@@ -111,6 +112,7 @@ vi.mock("./components/PdfViewer", () => ({
     ) => {
       lastAnnotations.mockImplementation(() => annotations ?? []);
       lastInitialState(initialState);
+      lastViewerCallbacks({ onSelection, onExplainClick, onAnnotationDelete });
       return (
         <div data-testid="pdf-viewer" data-filepath={filePath} ref={ref}>
           PdfViewer
@@ -255,6 +257,8 @@ function setupMockInvoke(
           return Promise.resolve({ exists: false, path: "" });
         case "take_pending_open_pdfs":
           return Promise.resolve([]);
+        case "choose_document_path":
+          return open();
         case "check_files_exist":
           return Promise.resolve(
             ((args?.paths as string[]) ?? []).map(() => true)
@@ -299,6 +303,26 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("file.pdf")).toBeInTheDocument();
     });
+  });
+
+  it("keeps PdfViewer callbacks stable when the current page changes", async () => {
+    renderApp();
+    await openPdf();
+    const before =
+      lastViewerCallbacks.mock.calls[
+        lastViewerCallbacks.mock.calls.length - 1
+      ]?.[0];
+
+    fireEvent.click(screen.getByTestId("trigger-state-change"));
+
+    const after =
+      lastViewerCallbacks.mock.calls[
+        lastViewerCallbacks.mock.calls.length - 1
+      ]?.[0];
+    expect(before).toBeDefined();
+    expect(after.onSelection).toBe(before.onSelection);
+    expect(after.onExplainClick).toBe(before.onExplainClick);
+    expect(after.onAnnotationDelete).toBe(before.onAnnotationDelete);
   });
 
   it("does not open the file dialog on Ctrl+Shift+O (recent files panel)", async () => {
@@ -727,6 +751,9 @@ describe("App", () => {
         if (command === "get_pdf_hash") {
           return Promise.resolve(`hash-${args?.filePath}`);
         }
+        if (command === "choose_document_path") {
+          return open();
+        }
         if (command === "read_pdf_bytes") {
           return Promise.resolve(new ArrayBuffer(8));
         }
@@ -791,6 +818,9 @@ describe("App", () => {
       (command: string, args?: Record<string, any>) => {
         if (command === "load_pdf_data") {
           return Promise.reject(new Error("disk error"));
+        }
+        if (command === "choose_document_path") {
+          return open();
         }
         if (command === "get_pdf_hash") {
           return Promise.resolve(`hash-${args?.filePath}`);

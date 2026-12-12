@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 
 /** 一条消息最多附带的图片数量 */
@@ -8,8 +7,6 @@ export const MAX_IMAGE_ATTACHMENTS = 3;
 const NORMALIZED_MAX_EDGE = 2048;
 const JPEG_QUALITY = 0.85;
 
-const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
-
 /** 归一化后的图片：JPEG 字节 + 缩略图 object URL（调用方负责 revoke） */
 export interface NormalizedImage {
   data: Uint8Array;
@@ -18,13 +15,7 @@ export interface NormalizedImage {
 
 /** 系统文件对话框选择图片，返回选中的路径（取消返回空数组） */
 export async function pickImagePaths(): Promise<string[]> {
-  const selected = await open({
-    multiple: true,
-    directory: false,
-    filters: [{ name: "Images", extensions: IMAGE_EXTENSIONS }],
-  });
-  if (!selected) return [];
-  return Array.isArray(selected) ? selected : [selected];
+  return invoke<string[]>("choose_user_image_paths");
 }
 
 /** 读取用户选择的图片字节（后端扩展名白名单 + 20MB 上限校验） */
