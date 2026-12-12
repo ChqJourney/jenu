@@ -267,6 +267,7 @@
     "pages": {
       "model": "Model Settings",
       "feature": "Feature Settings",
+      "memory": "Memory Settings",
       "system": "System Settings",
       "about": "About"
     },
@@ -332,7 +333,7 @@
     "licenseError": "Unable to load license content",
     "resetAll": "Reset All Defaults",
     "backupTitle": "Data Backup",
-    "backupHint": "Back up all annotations, interpretation sessions, images, settings, and recent files. PDF originals, API keys, logs, dictionary data, and transient stash snippets are excluded. The ZIP is not encrypted; store it securely.",
+    "backupHint": "Back up all annotations, interpretation sessions, images, memories, settings, and recent files. PDF originals, API keys, logs, dictionary data, and transient stash snippets are excluded. The ZIP is not encrypted; store it securely.",
     "backupExport": "Export Backup",
     "backupRestore": "Restore from Backup",
     "backupWorking": "Processing backup…",
@@ -454,7 +455,7 @@
     "toolLimitReachedFallback": "The document lookup limit has been reached for this response. Please continue from the lookup records already shown in the panel and the source excerpt; if more clause checks are needed, raise the maximum tool call setting and start the interpretation again.",
     "toolCallCancelled": "(This document lookup was aborted by the user and was not executed.)",
     "toolImageContext": "(Image returned by the page screenshot tool: page {{page}}. Use the image content in your answer.)",
-    "summarizePrompt": "Summarize the following standards-document interpretation session as a one-line title (max 60 characters) in {{targetLanguage}}. Output only the title itself, no quotes, no explanation:\n\nUser request:\n{{request}}\n\nAnswer:\n{{answer}}"
+    "summarizePrompt": "Summarize the following professional-document interpretation session in {{targetLanguage}}. Output one complete JSON object only, with no code fence or explanation: {\"title\":\"one-line title, max 60 characters\",\"takeaway\":\"core understanding, max 500 characters\",\"topics\":[\"up to 8 technical terms, common expressions, or explicitly prefixed clause identifiers\"],\"standardRefs\":[\"only complete standard identifiers explicitly present in the session, including part numbers and explicit years; use an empty array if none\"]}. Do not infer standard identifiers or copy the full answer.\n\nUser request:\n{{request}}\n\nAnswer:\n{{answer}}"
   },
   "tools": {
     "status": {
@@ -570,9 +571,46 @@
     "expandSvg": "Enlarge SVG",
     "svgDialog": "SVG diagram"
   },
+  "memory": {
+    "titleSetting": "Related Interpretation Memory",
+    "enabledHint": "When enabled, successful interpretations and questions create short cards stored locally. Relevant titles, topics, and takeaways are sent to the current model with new questions. Local retrieval makes no model calls and incurs no retrieval fees.",
+    "enable": "Enable related interpretation memory",
+    "disabledHint": "Turning this off immediately stops card creation, updates, and recall. Existing cards remain available to view, edit, delete, or clear.",
+    "count": "{{count}} / {{max}} cards saved",
+    "full": "Memory is full. New cards are paused; delete cards or clear memory manually.",
+    "clearAll": "Clear All Memory",
+    "clearConfirm": "Click again to confirm",
+    "clearWarning": "Permanently delete all {{count}} cards. Original sessions, annotations, and documents are not affected.",
+    "searchPlaceholder": "Search titles, topics, questions, or file names",
+    "empty": "No memories yet. Cards appear after a successful interpretation or question.",
+    "noSearchResults": "No matching memories",
+    "loadFailed": "The memory file could not be read. A backup of the original was preserved; check the logs.",
+    "actionFailed": "The action failed. Please try again.",
+    "saveFailed": "Save failed. Your edits have been preserved; please try again.",
+    "editInvalid": "Check required fields, field lengths, and the topic and question limits.",
+    "title": "Title",
+    "takeaway": "Core understanding",
+    "topicsEdit": "Topics (comma or newline separated, up to 8)",
+    "queriesEdit": "Typical questions (one per line, up to 5)",
+    "standardRefs": "Standard identifiers (read-only)",
+    "documents": "Linked documents (read-only)",
+    "none": "None",
+    "viewSession": "View Original Session",
+    "sessionMissing": "The original session was not found. It may have been deleted.",
+    "editTitle": "Edit Memory",
+    "deleteTitle": "Delete Memory",
+    "deleteConfirm": "Delete only the memory \"{{title}}\", keeping its original session. Continue?",
+    "pending": "Refresh pending",
+    "edited": "Edited",
+    "retry": "Retry Generation",
+    "retrying": "Generating…",
+    "updatedAt": "Updated {{time}}",
+    "recalled": "Connected {{count}} historical interpretation(s)"
+  },
   "common": {
     "cancel": "Cancel",
     "save": "Save",
+    "saving": "Saving…",
     "send": "Send",
     "stop": "Stop",
     "close": "Close",

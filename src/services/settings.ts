@@ -37,6 +37,8 @@ export interface AppSettings {
   /** 联网搜索开关：解读/提问时可让 AI 经 web_search / web_fetch 联网检索
    *（DeepSeek Search/Fetch API 执行，按次计费，复用 DeepSeek 平台 Key） */
   webSearchEnabled: boolean;
+  /** 相关解读记忆：本地检索，命中卡片摘要随新问题发送给当前模型。 */
+  memoryEnabled: boolean;
   targetLanguage: string;
   systemPrompts: SystemPrompts;
   hoverTranslate: boolean;
@@ -111,6 +113,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   maxToolRounds: 20,
   agentToolsEnabled: false,
   webSearchEnabled: false,
+  memoryEnabled: false,
   targetLanguage: "中文",
   systemPrompts: DEFAULT_SYSTEM_PROMPTS,
   hoverTranslate: false,
@@ -150,6 +153,7 @@ function normalizeSettings(value: Partial<AppSettings>): AppSettings {
       value.agentToolsEnabled ?? DEFAULT_SETTINGS.agentToolsEnabled,
     webSearchEnabled:
       value.webSearchEnabled ?? DEFAULT_SETTINGS.webSearchEnabled,
+    memoryEnabled: value.memoryEnabled ?? DEFAULT_SETTINGS.memoryEnabled,
     targetLanguage: value.targetLanguage ?? DEFAULT_SETTINGS.targetLanguage,
     systemPrompts: {
       translate:

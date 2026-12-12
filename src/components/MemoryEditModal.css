@@ -1,0 +1,64 @@
+.memory-edit-overlay {
+  z-index: 2400;
+}
+
+.memory-edit-modal {
+  width: 560px;
+  max-width: 92vw;
+  max-height: 88vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.memory-edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.memory-edit-header h3 {
+  margin: 0;
+}
+
+.memory-edit-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.memory-edit-body textarea {
+  resize: vertical;
+}
+
+.memory-readonly-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.memory-readonly-field > span {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.memory-readonly-field p {
+  margin: 0;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.memory-original-session {
+  align-self: flex-start;
+}
+
+.memory-edit-actions {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-default);
+  margin: 0;
+}

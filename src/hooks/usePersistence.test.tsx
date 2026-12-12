@@ -14,24 +14,68 @@ import {
 } from "../services/sessions";
 import { Annotation } from "../services/annotations";
 import type { PdfTab } from "./useTabs";
+import type { MemoryCard } from "../services/memory";
+
+const memoryState = vi.hoisted(() => ({ cards: [] as MemoryCard[] }));
+
+function mockTauriCommand(
+  command: string,
+  _args?: InvokeArgs
+): Promise<unknown> {
+  const payload = _args as Record<string, unknown> | undefined;
+  switch (command) {
+    case "load_pdf_data":
+      return Promise.resolve({ annotations: [], sessionIds: [] });
+    case "save_pdf_data":
+    case "save_session":
+    case "delete_session":
+    case "log_error":
+      return Promise.resolve(null);
+    case "load_memory":
+      return Promise.resolve({ schemaVersion: 1, cards: memoryState.cards });
+    case "upsert_memory": {
+      const card = payload?.card as MemoryCard;
+      memoryState.cards = [
+        ...memoryState.cards.filter(
+          (item) => item.sessionId !== card.sessionId
+        ),
+        card,
+      ];
+      return Promise.resolve(null);
+    }
+    case "delete_memory":
+      memoryState.cards = memoryState.cards.filter(
+        (card) => card.sessionId !== payload?.sessionId
+      );
+      return Promise.resolve(null);
+    case "clear_memory":
+      memoryState.cards = [];
+      return Promise.resolve(null);
+    case "rekey_memory": {
+      const oldSessionId = payload?.oldSessionId as string;
+      const newSessionId = payload?.newSessionId as string;
+      memoryState.cards = memoryState.cards.map((card) =>
+        card.sessionId === oldSessionId
+          ? {
+              ...card,
+              id: newSessionId,
+              sessionId: newSessionId,
+              refreshPending: !card.userEdited,
+            }
+          : card
+      );
+      return Promise.resolve(null);
+    }
+    default:
+      return Promise.reject(
+        new Error(`No mock handler for command: ${command}`)
+      );
+  }
+}
 
 // Mock Tauri core invoke for all persistence-related commands.
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn((command: string, _args?: Record<string, unknown>) => {
-    switch (command) {
-      case "load_pdf_data":
-        return Promise.resolve({ annotations: [], sessionIds: [] });
-      case "save_pdf_data":
-      case "save_session":
-      case "delete_session":
-      case "log_error":
-        return Promise.resolve(null);
-      default:
-        return Promise.reject(
-          new Error(`No mock handler for command: ${command}`)
-        );
-    }
-  }),
+  invoke: vi.fn(mockTauriCommand),
 }));
 
 // Mock LLM streaming so we can count calls and control chunks.
@@ -148,8 +192,11 @@ function ConfigurableHarness({
 }
 
 describe("usePersistence", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockImplementation(mockTauriCommand);
+    memoryState.cards = [];
     vi.resetModules();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
@@ -4179,6 +4226,510 @@ describe("usePersistence", () => {
       } finally {
         restore();
       }
+    });
+  });
+
+  describe("lightweight memory", () => {
+    const summary = {
+      title: "温升测试方法",
+      takeaway: "关注热电偶布置、测量部位和稳定判定。",
+      topics: ["热电偶", "测量部位"],
+      standardRefs: [],
+    };
+
+    function memoryCard(
+      id: string,
+      patch: Partial<MemoryCard> = {}
+    ): MemoryCard {
+      return {
+        id,
+        sessionId: id,
+        title: "历史温升问题",
+        takeaway: "既往理解",
+        topics: ["热电偶", "测量部位"],
+        standardRefs: [],
+        queries: ["线圈温度怎么测"],
+        documents: [],
+        createdAt: 1,
+        updatedAt: 1,
+        userEdited: false,
+        refreshPending: false,
+        ...patch,
+      };
+    }
+
+    function memoryProps(): UsePersistenceProps {
+      return {
+        activeTab: null,
+        activeTabId: null,
+        secondaryTab: null,
+        isSplitView: false,
+        focusedTab: null,
+        openRightPanel: vi.fn(),
+        settings: { ...DEFAULT_SETTINGS, memoryEnabled: true },
+      };
+    }
+
+    function memoryStream(output = summary) {
+      return async function* (messages: { role: string; content: unknown }[]) {
+        const isSummary =
+          messages.length === 1 &&
+          typeof messages[0].content === "string" &&
+          messages[0].content.includes("standardRefs");
+        yield {
+          type: "chunk" as const,
+          content: isSummary ? JSON.stringify(output) : "完整回答",
+        };
+      };
+    }
+
+    function sessionWithSummary(summaryText?: string): InterpretationSession {
+      return { ...makeExplainSession(), summary: summaryText };
+    }
+
+    it("creates one card from the existing structured summary request", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const stream = vi
+        .mocked(streamChatCompletion)
+        .mockImplementation(memoryStream());
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "热电偶如何布置"));
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      expect(hookRef.memoryCards[0].refreshPending).toBe(true);
+      expect(stream).toHaveBeenCalledTimes(1);
+      act(() => hookRef.handleSessionExit("session-explain"));
+      await waitFor(() =>
+        expect(hookRef.memoryCards[0].refreshPending).toBe(false)
+      );
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        id: "session-explain",
+        title: summary.title,
+        takeaway: summary.takeaway,
+        refreshPending: false,
+      });
+      expect(stream).toHaveBeenCalledTimes(2);
+      act(() => hookRef.handleSessionExit("session-explain"));
+      expect(stream).toHaveBeenCalledTimes(2);
+    });
+
+    it("creates a local fallback card from a plain-title model response", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const stream = vi
+        .mocked(streamChatCompletion)
+        .mockImplementation(async function* (messages) {
+          const isSummary =
+            messages.length === 1 &&
+            typeof messages[0].content === "string" &&
+            messages[0].content.includes("standardRefs");
+          yield {
+            type: "chunk" as const,
+            content: isSummary
+              ? "正常温升测试方法"
+              : "热电偶应布置在测量部位，并等待读数稳定。",
+          };
+        });
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "温升怎么测"));
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      expect(hookRef.memoryCards[0].refreshPending).toBe(true);
+      expect(stream).toHaveBeenCalledTimes(1);
+      act(() => hookRef.handleSessionExit("session-explain"));
+      await waitFor(() =>
+        expect(hookRef.memoryCards[0].refreshPending).toBe(false)
+      );
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        title: "正常温升测试方法",
+        topics: ["正常温升测试方法"],
+        refreshPending: false,
+      });
+      expect(hookRef.memoryCards[0].takeaway).toContain("热电偶");
+      expect(stream).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not overwrite an existing summary with invalid structured output", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const isSummary =
+            messages.length === 1 &&
+            typeof messages[0].content === "string" &&
+            messages[0].content.includes("standardRefs");
+          yield {
+            type: "chunk" as const,
+            content: isSummary ? '{"title":"残缺"' : "完整回答",
+          };
+        }
+      );
+      memoryState.cards = [
+        memoryCard("session-explain", { refreshPending: true }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary("旧标题")]));
+      let newId: string | null = null;
+      act(() => {
+        newId = hookRef.handleReinterpretSession("session-explain");
+      });
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      expect(newId).toBeTruthy();
+      expect(hookRef.sessions[0].summary).toBe("旧标题");
+      act(() => hookRef.handleSessionExit(newId ?? ""));
+      await waitFor(() =>
+        expect(streamChatCompletion).toHaveBeenCalledTimes(2)
+      );
+      expect(hookRef.sessions[0].summary).toBe("旧标题");
+      expect(hookRef.memoryCards[0].refreshPending).toBe(true);
+    });
+
+    it("drops memory fields when disabled before summary onDone", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      let releaseSummary!: () => void;
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const isSummary =
+            messages.length === 1 &&
+            typeof messages[0].content === "string" &&
+            messages[0].content.includes("standardRefs");
+          if (isSummary) {
+            await new Promise<void>((resolve) => (releaseSummary = resolve));
+          }
+          yield {
+            type: "chunk" as const,
+            content: isSummary ? JSON.stringify(summary) : "完整回答",
+          };
+        }
+      );
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "温升怎么测"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      act(() => hookRef.handleSessionExit("session-explain"));
+      await waitFor(() => expect(releaseSummary).toBeDefined());
+      act(() => hookRef.syncMemoryEnabled(false));
+      await act(async () => releaseSummary());
+      await waitFor(() =>
+        expect(hookRef.sessions[0].summary).toBe(summary.title)
+      );
+      expect(hookRef.memoryCards).toHaveLength(1);
+      expect(hookRef.memoryCards[0].refreshPending).toBe(true);
+      expect(memoryState.cards).toHaveLength(1);
+      expect(memoryState.cards[0].refreshPending).toBe(true);
+    });
+
+    it("skips new cards at capacity but still allows manual updates", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      vi.mocked(streamChatCompletion).mockImplementation(memoryStream());
+      memoryState.cards = Array.from({ length: 500 }, (_, index) =>
+        memoryCard(`card-${index}`)
+      );
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(500));
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "新的问题"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      act(() => hookRef.handleSessionExit("session-explain"));
+      await waitFor(() =>
+        expect(hookRef.sessions[0].summary).toBe(summary.title)
+      );
+      expect(hookRef.memoryCards).toHaveLength(500);
+      expect(
+        hookRef.memoryCards.some((card) => card.sessionId === "session-explain")
+      ).toBe(false);
+      await act(async () =>
+        hookRef.handleEditMemory("card-0", {
+          title: "手动更新",
+          takeaway: "更新后的理解",
+          topics: ["温升"],
+          queries: ["原问题"],
+        })
+      );
+      expect(hookRef.memoryCards).toHaveLength(500);
+      expect(
+        hookRef.memoryCards.find((card) => card.id === "card-0")?.title
+      ).toBe("手动更新");
+    });
+
+    it("injects one fixed snapshot and records recalls on the final answer", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const systems: string[] = [];
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const system = messages[0].content;
+          if (messages[0].role === "system" && typeof system === "string") {
+            systems.push(system);
+          }
+          yield { type: "chunk" as const, content: "回答" };
+        }
+      );
+      memoryState.cards = [memoryCard("history")];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary("当前会话")]));
+      act(() => hookRef.handleFollowUp("session-explain", "热电偶和测量部位"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      expect(systems[0]).toContain("【可能相关的历史解读】");
+      expect(systems[0]).toContain("历史温升问题");
+      const final = hookRef.sessions[0].messages.find(
+        (message) => message.role === "assistant" && message.content === "回答"
+      );
+      expect(final?.memoryRefs).toEqual([
+        {
+          sessionId: "history",
+          title: "历史温升问题",
+          topics: ["热电偶", "测量部位"],
+        },
+      ]);
+      await waitFor(() =>
+        expect(hookRef.memoryCards[0].lastUsedAt).toBeGreaterThan(0)
+      );
+    });
+
+    it("migrates an automatic card before forced summary and clears pending on success", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const stream = vi
+        .mocked(streamChatCompletion)
+        .mockImplementation(memoryStream());
+      memoryState.cards = [memoryCard("session-explain")];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary("旧标题")]));
+      let newId = "";
+      act(() => {
+        newId = hookRef.handleReinterpretSession("session-explain") ?? "";
+      });
+      expect(hookRef.sessions[0].summary).toBe("旧标题");
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        id: newId,
+        refreshPending: true,
+      });
+      expect(stream).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      act(() => hookRef.handleSessionExit(newId));
+      await waitFor(() =>
+        expect(hookRef.memoryCards[0].refreshPending).toBe(false)
+      );
+      expect(hookRef.memoryCards[0].title).toBe(summary.title);
+      expect(stream).toHaveBeenCalledTimes(2);
+    });
+
+    it("migrates a user-edited card without refreshing its locked fields", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const stream = vi
+        .mocked(streamChatCompletion)
+        .mockImplementation(memoryStream());
+      memoryState.cards = [
+        memoryCard("session-explain", {
+          title: "用户标题",
+          takeaway: "用户理解",
+          topics: ["用户主题"],
+          queries: ["用户问题"],
+          userEdited: true,
+        }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary("旧标题")]));
+      let newId = "";
+      act(() => {
+        newId = hookRef.handleReinterpretSession("session-explain") ?? "";
+      });
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        id: newId,
+        title: "用户标题",
+        takeaway: "用户理解",
+        topics: ["用户主题"],
+        queries: ["用户问题"],
+        userEdited: true,
+        refreshPending: false,
+      });
+      expect(stream).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not append follow-up queries to a user-edited card", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      vi.mocked(streamChatCompletion).mockImplementation(memoryStream());
+      memoryState.cards = [
+        memoryCard("session-explain", {
+          userEdited: true,
+          queries: ["用户锁定问题"],
+        }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary("标题")]));
+      act(() => hookRef.handleFollowUp("session-explain", "新的追问"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      expect(hookRef.memoryCards[0].queries).toEqual(["用户锁定问题"]);
+    });
+
+    it("retries a pending card explicitly and preserves pending after failure", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      const stream = vi.mocked(streamChatCompletion);
+      stream.mockImplementation(async function* () {
+        yield { type: "chunk" as const, content: "invalid\njson" };
+      });
+      memoryState.cards = [
+        memoryCard("session-explain", { refreshPending: true }),
+      ];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      const session = sessionWithSummary("旧标题");
+      session.messages.push({
+        id: "answer",
+        role: "assistant",
+        content: "成功回答",
+        createdAt: 2,
+      });
+      act(() => hookRef.setSessions([session]));
+      await expect(
+        hookRef.handleRetryMemory("session-explain")
+      ).rejects.toThrow();
+      expect(hookRef.memoryCards[0].refreshPending).toBe(true);
+      stream.mockImplementation(memoryStream());
+      await act(async () => hookRef.handleRetryMemory("session-explain"));
+      expect(hookRef.memoryCards[0]).toMatchObject({
+        refreshPending: false,
+        title: summary.title,
+      });
+      expect(stream).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not recreate a card when its session is deleted before summary completion", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      let releaseSummary!: () => void;
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const isSummary =
+            messages.length === 1 &&
+            typeof messages[0].content === "string" &&
+            messages[0].content.includes("standardRefs");
+          if (isSummary) {
+            await new Promise<void>((resolve) => (releaseSummary = resolve));
+          }
+          yield {
+            type: "chunk" as const,
+            content: isSummary ? JSON.stringify(summary) : "完整回答",
+          };
+        }
+      );
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "温升问题"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      act(() => hookRef.handleSessionExit("session-explain"));
+      await waitFor(() => expect(releaseSummary).toBeDefined());
+      await act(async () => hookRef.handleDeleteSession("session-explain"));
+      await act(async () => releaseSummary());
+      expect(hookRef.sessions).toEqual([]);
+      expect(hookRef.memoryCards).toEqual([]);
+      expect(memoryState.cards).toEqual([]);
+    });
+
+    it("does not recreate cleared cards from an in-flight summary", async () => {
+      const { streamChatCompletion } = await import("../services/llm");
+      let releaseSummary!: () => void;
+      vi.mocked(streamChatCompletion).mockImplementation(
+        async function* (messages) {
+          const isSummary =
+            messages.length === 1 &&
+            typeof messages[0].content === "string" &&
+            messages[0].content.includes("standardRefs");
+          if (isSummary) {
+            await new Promise<void>((resolve) => (releaseSummary = resolve));
+          }
+          yield {
+            type: "chunk" as const,
+            content: isSummary ? JSON.stringify(summary) : "完整回答",
+          };
+        }
+      );
+      memoryState.cards = [memoryCard("existing")];
+      let hookRef!: UsePersistenceReturn;
+      render(
+        <ConfigurableHarness
+          props={memoryProps()}
+          onHook={(hook) => (hookRef = hook)}
+        />
+      );
+      await waitFor(() => expect(hookRef.memoryCards).toHaveLength(1));
+      act(() => hookRef.setSessions([sessionWithSummary()]));
+      act(() => hookRef.handleFollowUp("session-explain", "温升问题"));
+      await waitFor(() => expect(hookRef.sessions[0].isStreaming).toBe(false));
+      act(() => hookRef.handleSessionExit("session-explain"));
+      await waitFor(() => expect(releaseSummary).toBeDefined());
+      await act(async () => hookRef.handleClearMemory());
+      await act(async () => releaseSummary());
+      expect(hookRef.memoryCards).toEqual([]);
+      expect(memoryState.cards).toEqual([]);
     });
   });
 });

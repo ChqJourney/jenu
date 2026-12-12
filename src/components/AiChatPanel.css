@@ -1065,3 +1065,51 @@
 .session-share-menu button:hover {
   background: var(--surface-hover);
 }
+
+.memory-recall-notice {
+  align-self: stretch;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  color: var(--text-quiet);
+  font-size: 0.75rem;
+}
+
+.memory-recall-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.memory-recall-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.memory-recall-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.memory-recall-item strong {
+  color: var(--text-body);
+  font-weight: 500;
+}
+
+.memory-recall-item button {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}

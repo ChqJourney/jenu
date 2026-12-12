@@ -12,6 +12,7 @@ const MAX_LOG_FILE_SIZE: u128 = 10 * 1024 * 1024; // 10 MB
 mod backup;
 mod dictionary;
 mod llm_proxy;
+mod memory;
 mod paths;
 mod secure_storage;
 mod web_tools;
@@ -270,6 +271,11 @@ pub fn run() {
             read_user_image,
             load_settings,
             save_settings,
+            memory::load_memory,
+            memory::upsert_memory,
+            memory::delete_memory,
+            memory::clear_memory,
+            memory::rekey_memory,
             check_api_key,
             delete_api_key,
             load_recent_files,
@@ -1126,6 +1132,9 @@ struct InterpretationMessage {
     evidence: Option<Vec<SourceEvidence>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     citations: Option<Vec<CitationRef>>,
+    /// 本轮召回的记忆轻量引用，后端不透明透传。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_refs: Option<Vec<serde_json::Value>>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
@@ -1153,6 +1162,12 @@ struct InterpretationSession {
     /// LLM-generated one-line summary shown in the session list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     summary: Option<String>,
+    /// 是否存在等待退出对话后生成的结构化摘要。
+    #[serde(default)]
+    summary_pending: bool,
+    /// 自定义解读的原始用户要求，供轻量记忆索引使用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    initial_query: Option<String>,
     /// 无选区自由提问会话的归属锚点（创建时 focused tab 的 fileHash 快照）。
     /// 空 sources 会话靠它参与可见性过滤与 sessionIds 持久化。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1206,6 +1221,9 @@ struct AppSettings {
     /// 由后端经 DeepSeek Search/Fetch API 执行（使用 deepseek 平台的钥匙串 Key）。
     #[serde(default)]
     web_search_enabled: bool,
+    /// 相关解读记忆开关：默认关闭，旧设置缺省保持关闭。
+    #[serde(default)]
+    memory_enabled: bool,
     #[serde(default = "default_target_language")]
     target_language: String,
     #[serde(default)]
@@ -1288,6 +1306,7 @@ impl Default for AppSettings {
             max_tool_rounds: default_max_tool_rounds(),
             agent_tools_enabled: default_agent_tools_enabled(),
             web_search_enabled: false,
+            memory_enabled: false,
             target_language: default_target_language(),
             system_prompts: SystemPrompts::default(),
             hover_translate: false,
@@ -2111,6 +2130,7 @@ mod tests {
                 images: None,
                 evidence: None,
                 citations: None,
+                memory_refs: None,
             }],
             is_streaming: false,
             streaming_message_id: None,
@@ -2121,6 +2141,8 @@ mod tests {
             frozen: None,
             frozen_reason: None,
             summary: None,
+            summary_pending: false,
+            initial_query: None,
             anchor_file_hash: None,
             anchor_file_name: None,
         }
@@ -2138,6 +2160,7 @@ mod tests {
             max_tool_rounds: 20,
             agent_tools_enabled: true,
             web_search_enabled: false,
+            memory_enabled: false,
             target_language: "中文".to_string(),
             system_prompts: SystemPrompts::default(),
             hover_translate: false,

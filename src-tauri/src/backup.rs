@@ -12,7 +12,12 @@ const FORMAT_VERSION: u32 = 1;
 const MAX_FILES: usize = 10_000;
 const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
-const MANAGED_PATHS: [&str; 3] = ["annotations", "settings.json", "recent_files.json"];
+const MANAGED_PATHS: [&str; 4] = [
+    "annotations",
+    "settings.json",
+    "recent_files.json",
+    "memory.json",
+];
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,7 +78,7 @@ fn normalized_archive_path(path: &Path) -> Result<String, String> {
 }
 
 fn allowed_file_path(path: &str) -> bool {
-    if matches!(path, "settings.json" | "recent_files.json") {
+    if matches!(path, "settings.json" | "recent_files.json" | "memory.json") {
         return true;
     }
     let Some(rest) = path.strip_prefix("annotations/") else {
@@ -166,7 +171,7 @@ fn collect_regular_files(
 
 fn backup_source_files(base_dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
-    for name in ["settings.json", "recent_files.json"] {
+    for name in ["settings.json", "recent_files.json", "memory.json"] {
         let path = base_dir.join(name);
         if path.exists() {
             let metadata = fs::symlink_metadata(&path)
@@ -536,6 +541,10 @@ mod tests {
         );
         write(base.join("recent_files.json").as_path(), b"[]");
         write(
+            base.join("memory.json").as_path(),
+            br#"{"schemaVersion":1,"cards":[]}"#,
+        );
+        write(
             base.join("annotations/hash.json").as_path(),
             br#"{"annotations":[],"sessionIds":["session-1"]}"#,
         );
@@ -559,7 +568,7 @@ mod tests {
         sample_data(&base);
         let archive = tmp.path().join("backup.zip");
         let summary = export_backup(&base, &archive).unwrap();
-        assert_eq!(summary.files, 5);
+        assert_eq!(summary.files, 6);
 
         let file = File::open(&archive).unwrap();
         let mut zip = ZipArchive::new(file).unwrap();
@@ -570,7 +579,7 @@ mod tests {
         write(base.join("annotations/hash.json").as_path(), b"changed");
         fs::remove_file(base.join("annotations/sessions/session-1/image.jpg")).unwrap();
         let report = restore_backup(&base, &archive).unwrap();
-        assert_eq!(report.files, 5);
+        assert_eq!(report.files, 6);
         assert!(Path::new(&report.safety_backup_path).is_file());
         assert_eq!(
             fs::read(base.join("annotations/hash.json")).unwrap(),
@@ -581,6 +590,10 @@ mod tests {
             vec![1, 2, 3]
         );
         assert_eq!(fs::read(base.join("logs/app.log")).unwrap(), b"keep me");
+        assert_eq!(
+            fs::read(base.join("memory.json")).unwrap(),
+            br#"{"schemaVersion":1,"cards":[]}"#
+        );
     }
 
     #[test]
@@ -649,6 +662,8 @@ mod tests {
         let restored = fs::read_to_string(base.join("settings.json")).unwrap();
         assert!(!restored.contains("imported-secret"));
         assert!(restored.contains("restored"));
+        // 旧备份没有 memory.json：按 MANAGED_PATHS 的替换语义移除现有记忆。
+        assert!(!base.join("memory.json").exists());
     }
 
     #[test]

@@ -26,6 +26,7 @@ const defaultSettings: AppSettings = {
   maxToolRounds: 20,
   agentToolsEnabled: true,
   webSearchEnabled: false,
+  memoryEnabled: false,
   targetLanguage: "中文",
   systemPrompts: {
     translate: "翻译提示词 {targetLanguage}",

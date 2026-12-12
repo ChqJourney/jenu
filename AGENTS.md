@@ -35,7 +35,8 @@
 - 打印（工具栏按钮 / Ctrl/Cmd+P）：弹窗可选页码范围（全部 / 当前页 / 自定义范围）与上纸内容（翻译批注、批注，均可独立勾选，默认都开）；生成带批注贴图的新 PDF（优先矢量直绘保留原页面，pdf-lib 解析失败、源文件加密（pdf-lib 无解密能力，重存会带出密文与 /Encrypt 尾条款）或内容对象丢失时自动降级为 pdfjs 整页栅格化，保证任何能打开的 PDF 都能正确打印；批注按屏幕浮层样式与位置 canvas 光栅化贴入，含用户拖动过的位置），用平台指定阅读器打开打印（macOS 预览 / Windows Edge，刻意不走系统默认 PDF 关联——若默认阅读器是本应用自身会回环成新 tab），也可导出带批注的 PDF 文件。
 - 解读 / 自定义解读会话可分享：会话头部「分享」下拉支持复制结构化 Markdown 到剪贴板或导出 .md 文件（原文片段以引用块 + 来源行展示，有来源时跳过模板 prompt、无来源的自由提问会话保留首条提问，tool 消息 / 思考内容一律跳过，见 `services/share.ts`）。
 - 回答引用可追溯：用户选区与 PDF 工具结果生成程序分配的 `SourceEvidence`（`services/citations.ts`），模型只能以 `[[cite:evidenceId]]` 引用；最终 assistant 消息持久化 `citations`，工具消息持久化 `evidence`。`MarkdownRenderer` 将有效证据显示为「已验证引用」并支持 fileHash + page + pdfY 精确跳转（含跨 Tab / 分屏 / 休眠唤醒）；普通页码、Clause/Section、Table/Figure（含中文表/图与 Annex 编号）显示为未验证导航，经 `services/pdfReferences.ts` 的按文件缓存标题索引定位——跨 text item 合并标题、过滤目录、重复编号弹候选、旋转页使用完整坐标转换；无文本层明确降级，不与无匹配混淆。页码默认按 PDF 物理页解析，`印刷页（PDF 页）`复合引用以 PDF 页为准，显式印刷页经 PageLabels 换算，重复标签提供候选。未知或伪造 ID 为无效引用，不算验证通过。分享导出保留已验证来源并剥离内部引用标记。
-- 完整持久化数据备份：设置「系统设置」页可导出 / 恢复 ZIP（`services/backup.ts` + 后端 `backup.rs`），包含 annotations、会话及图片、settings（强制清空 apiKey）、recent_files；不含 PDF 原件、API Key、日志、词典、打印临时文件与有意不落盘的暂存片段。导出前 flush 防抖写入，流式中禁用；manifest 记录格式版本 / 文件大小 / SHA-256，恢复经路径白名单、JSON / 校验和检查、staging + rollback 替换，先生成恢复前备份，成功后重启。ZIP 未加密，UI 明示妥善保管。
+- 轻量相关解读记忆（默认关闭）：成功回答后仅生成本地临时标题和待更新占位卡，退出会话时异步生成结构化 `MemoryCard`；关闭程序只保留 pending，启动时不静默补请求。本地按标准身份 / 版本 / 结构编号 / 主题确定性检索，最多注入 2 条且完整记忆块不超过 600 个 Unicode 字符；同一 Agent loop 使用固定快照，历史理解不作为原文事实依据。设置「记忆设置」页支持搜索、编辑、单删、两段式清空、500 条容量提示、待更新重试与原会话入口；重新解读迁移卡片，用户编辑字段锁定，删除会话同步删卡。实现集中在 `services/memory.ts`、`standardIdentifiers.ts`、`memoryRetrieval.ts` 与后端 `memory.rs`。
+- 完整持久化数据备份：设置「系统设置」页可导出 / 恢复 ZIP（`services/backup.ts` + 后端 `backup.rs`），包含 annotations、会话及图片、settings（强制清空 apiKey）、recent_files、memory.json；不含 PDF 原件、API Key、日志、词典、打印临时文件与有意不落盘的暂存片段。导出前 flush 防抖写入，流式中禁用；manifest 记录格式版本 / 文件大小 / SHA-256，恢复经路径白名单、JSON / 校验和检查、staging + rollback 替换，先生成恢复前备份，成功后重启。ZIP 未加密，UI 明示妥善保管。
 - 最近文件下拉面板：置顶常用标准、按文件名/路径搜索、显示目录/相对时间/上次读到的页码、失效文件置灰、单条移除与两段式清空、从列表直接在分屏打开对照（快捷键 Ctrl/Cmd+Shift+O 开合面板）。
 - 鼠标悬停英文单词显示本地 ECDICT 词典翻译（设置中可开关，首次启用需下载离线词典）。
 - 条款链接悬停预览（画中画）：默认关闭，设置「功能设置」页开启。悬停在 PDF 自带的文档内链接（条款号引用，带内部 dest）上 2 秒弹出小窗，复用 viewer 的 PDF 代理渲染目标页并自动滚动到 dest 位置（XYZ 取完整 X/Y、FitH 取 Y，其余形态退化页首）；小窗 portal 到 body，可拖动（复用 useDrag）、右下角调大小（拖动中 canvas CSS 拉伸、松手按新宽度重渲）、内容区原生滚动、内容可缩放（头部 ± 按钮或 Ctrl/Cmd+滚轮，0.5x–3x 步进 1.2、接近 1 时吸附回 1，缩放按内容比例锚定滚动位置；zoom=1 时 canvas CSS width:100% 跟随窗口拉伸，放大后按视口像素定宽走内容区滚动）、左键拖拽平移内容（复用 usePanScroll 常开，仅溢出时启动，grab/grabbing 手型）；右上角图钉固化后不随鼠标移出关闭，可多个并存（上限 10 个），未固化预览同时只保留一个、鼠标离开 400ms 宽限后自动关闭；同目标（页码+destX/destY）去重，外部 url 链接不参与；悬停链接时抑制悬停查词 tooltip。状态管理在 `hooks/useLinkPreviews.ts`，窗口组件 `components/LinkPreviewPopup.tsx`，PdfPage 仅上报悬停目标（`onLinkHover`），PdfViewer 按 `settings.linkPreviewEnabled` 门控上报并在开关关闭时清空已弹出窗口。
@@ -122,7 +123,9 @@ npm install
 │   │   ├── ReferenceCandidatesModal.tsx # 重复条款/Table/Figure 编号的页码与标题候选选择
 │   │   ├── MarkdownRenderer.tsx       # react-markdown + gfm/math/katex，自定义 sanitize schema；表格横向滚动/展开，SVG 原子化保护后预览/源码/复制/导出/放大，兼容 $ / \(...\) 公式；公式解析失败降级纯文本
 │   │   ├── ThinkingIndicator.tsx      # 思考中/已思考 tokens 指示（可展开 reasoningContent）
-│   │   ├── SettingsModal.tsx          # 全局设置 Modal（左侧分页：模型设置 / 功能设置 / 系统设置 / 关于）
+│   │   ├── SettingsModal.tsx          # 全局设置 Modal（左侧分页：模型设置 / 功能设置 / 记忆设置 / 系统设置 / 关于）
+│   │   ├── MemorySettings.tsx         # 记忆开关、搜索、容量状态、卡片管理、待更新重试与原会话入口
+│   │   ├── MemoryEditModal.tsx        # 用户编辑标题 / 核心理解 / 主题 / 典型问题，标准与文档只读
 │   │   ├── SetupWizard.tsx            # 首次启动配置向导（选平台 → 填 Key → 测试连接）
 │   │   ├── TitleBar.tsx               # 自定义标题栏（data-tauri-drag-region + RecentFilesBar + 快捷键/设置入口 + 窗口控制 + quickToggles 中部插槽）
 │   │   ├── TitleBarToggles.tsx        # 标题栏中部快捷开关（悬停查词 / 智能查阅，含开启确认弹窗）与平台/模型显示
@@ -185,6 +188,9 @@ npm install
 │   │   ├── citations.ts               # SourceEvidence / CitationRef、引用校验与导航类型
 │   │   ├── pdfReferences.ts           # 条款/Table/Figure 标题索引（跨 item 合并、缓存、候选与无文本层降级）
 │   │   ├── settings.ts                # 应用设置 CRUD、PlatformId 联合类型、checkApiKey/deleteApiKey
+│   │   ├── memory.ts                  # 轻量记忆类型、严格摘要解析、校验与 CRUD invoke 封装
+│   │   ├── standardIdentifiers.ts     # 标准号提取、规范化、familyKey 与版本作用域（纯函数）
+│   │   ├── memoryRetrieval.ts         # 本地评分、Top 2 召回与 600 Unicode 字符提示词预算（纯函数）
 │   │   ├── memoryBudget.ts            # Tab 休眠内存预算：字节/存活数双预算线、按 filePath 去重记账、LRU 候选选择（纯函数）
 │   │   ├── dictionary.ts              # ECDICT 本地词典查询与下载进度监听
 │   │   ├── llm.ts                     # streamChatCompletion（Channel 桥接后端代理）、Prompt 模板（i18n 化）
@@ -213,6 +219,7 @@ npm install
 │   │   ├── lib.rs                     # Tauri 命令注册与数据持久化（见 6.1）
 │   │   ├── backup.rs                  # ZIP 备份 manifest / SHA-256 校验、staging 恢复与 rollback
 │   │   ├── llm_proxy.rs               # LLM 请求后端代理（chat_completions_stream 等）+ 工具 schema
+│   │   ├── memory.rs                  # memory.json 校验、500 条容量、原子 CRUD 与 rekey 迁移
 │   │   ├── web_tools.rs               # DeepSeek Search/Fetch API 代理（web_tools_search / web_tools_fetch）
 │   │   ├── dictionary.rs              # ECDICT 本地词典下载（断点续传）、解压、查询
 │   │   ├── paths.rs                   # AppData 路径（app_data_dir()）+ 旧目录递归迁移
@@ -354,7 +361,8 @@ cd src-tauri && cargo test
 - `authorize_pdf_path(filePath: string)`：将用户通过对话框选择的 PDF 路径加入后端授权白名单，`read_pdf_bytes` / `get_pdf_hash` 会校验该白名单；要求文件真实存在，白名单与校验两侧均以 canonicalize 后的路径比对（防符号链接 / `..` 别名绕过）。
 - `authorize_document_path` / `read_document_bytes` / `get_document_hash` / `get_document_file_size`：PDF 以外格式的对应通用命令，复用同一授权与 hash 缓存；DOCX 读取前校验 ZIP 条目数、压缩 / 解压大小。PDF 打开链路保留原命令作为兼容薄路径。
 - `read_document_resource(filePath, resourcePath)`：读取 Markdown 相对图片；只允许 Markdown 所在目录内的常见图片，canonicalize 防目录穿越，单资源上限 20MB，拒绝绝对路径与远程资源。
-- `load_settings()` / `save_settings(settings: AppSettings)`：加载 / 保存应用设置（LLM 平台/模型 + 目标语言 + Agent Tools 总开关 + 联网搜索开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion）；`load_settings` 返回前强制 `apiKey=""`，Key 只经系统钥匙串按平台读写。
+- `load_settings()` / `save_settings(settings: AppSettings)`：加载 / 保存应用设置（LLM 平台/模型 + 目标语言 + Agent Tools 总开关 + 联网搜索开关 + 相关解读记忆开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion）；`load_settings` 返回前强制 `apiKey=""`，Key 只经系统钥匙串按平台读写。
+- `load_memory` / `upsert_memory` / `delete_memory` / `clear_memory` / `rekey_memory`：读取、校验并原子更新 `memory.json`；单会话一卡，500 条后不自动清理，重新解读经 rekey 保留用户编辑内容或标记待更新。
 - `load_recent_files()` / `save_recent_files(files: RecentFile[])`：加载 / 保存最近打开文件列表（`RecentFile` 含 `pinned` 置顶与 `lastPage` 阅读页码字段，旧数据通过 `#[serde(default)]` 兼容）。
 - `check_files_exist(paths: string[])`：批量检查文件是否仍存在于磁盘，最近文件面板用它置灰已移动/删除的条目。
 - `export_text_file(file_path: string, content: string)`：把用户经系统保存对话框选定的路径写入文本文件（解读分享导出 .md、AI 回答 SVG 图导出 .svg 使用，原子写入，不走 PDF 授权白名单）；扩展名白名单 .md/.txt/.svg，拒绝写入 AppData 内部路径。
@@ -394,7 +402,8 @@ cd src-tauri && cargo test
     │   └── app.log                # 应用运行日志（默认 Warn 级别，可在设置中调整，保留最近 3 个文件各 10 MB）
     ├── print/
     │   └── Jenu-print-{nanos}-{seq}.pdf  # 打印临时文件（文件名唯一；open_print_file 先写新文件，再清理 mtime 早于 10 分钟宽限期的旧 pdf）
-    ├── settings.json              # LLM 平台/模型 + 目标语言 + Agent Tools 开关 + 联网搜索开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion（已读过更新内容的版本号）
+    ├── memory.json                # 轻量相关解读卡片（schemaVersion + cards，最多 500 条，损坏时保留备份）
+    ├── settings.json              # LLM 平台/模型 + 目标语言 + Agent Tools 开关 + 联网搜索开关 + 相关解读记忆开关 + 悬停翻译开关 + 条款链接悬停预览开关 + 日志级别 + 解读记录排序方式 + 界面主题 + lastSeenVersion（已读过更新内容的版本号）
     └── recent_files.json          # 最近打开文件列表
 ```
 
@@ -464,7 +473,7 @@ ToolCallsIndicator.tsx
 └── 工具调用气泡：工具阶段（流式且最终正文未输出）自动展开全部调用明细，正文开始输出或流结束后自动收拢为一行摘要（可点击展开回看）
 
 SettingsModal.tsx
-└── 左侧分页设置弹窗：模型设置（平台/模型/Key）、功能设置（语言/悬停翻译/条款链接悬停预览（默认关闭）/Agent Tools 开关（默认关闭，开启后显示 maxToolRounds 轮次设置）/系统提示词）、系统设置（日志/默认打开方式/重跑向导）、关于（版本/软件更新/联系方式（点击复制邮箱）/License）
+└── 左侧分页设置弹窗：模型设置（平台/模型/Key）、功能设置（语言/悬停翻译/条款链接悬停预览（默认关闭）/Agent Tools 开关（默认关闭，开启后显示 maxToolRounds 轮次设置）/系统提示词）、记忆设置（开关/搜索/编辑/删除/清空/重试/原会话）、系统设置（日志/默认打开方式/重跑向导）、关于（版本/软件更新/联系方式（点击复制邮箱）/License）
 ```
 
 ### 6.5 Agent Tools 工作流
@@ -554,8 +563,9 @@ runSessionStream（usePersistence.ts）
 
 ### 8.2 E2E 测试
 
-- Playwright 启动 `npm run dev` 作为 webServer，访问 `http://localhost:1420`，共 16 个 spec：
+- Playwright 启动 `npm run dev` 作为 webServer，访问 `http://localhost:1420`，共 17 个 spec：
   - `app.spec.ts`：主布局、顶部最近文件入口、设置 Modal、面板显隐。
+  - `memory.spec.ts`：记忆生成 / 编辑重载、相关与无关召回、跨标准隔离、关闭竞态、关闭后管理和 500 条容量。
   - `document-formats.spec.ts`：Markdown / DOCX 渲染、搜索、真实 DOM 选区解读、已验证引用块跳转与混合格式分屏；fixtures 由 `gen-sample-documents.mjs` 生成。
   - `pdf-page-jump.spec.ts`：连续滚动模式下页码跳转正确性、Cmd/Ctrl+G 跳页面板（输入回车跳转 + 闪卡）、右侧滑轨拖动跳页，使用 mock 的 Tauri `invoke` 返回 PDF 字节。
   - `pdf-outline-jump.spec.ts`：大纲点击精确跳转到 dest 所在行（fixtures `sample-outline.pdf` 由 `gen-sample-outline-pdf.mjs` 生成，XYZ dest 指向已知行位置，断言 scrollTop = 页首 + pdfY×scale − 留白）。

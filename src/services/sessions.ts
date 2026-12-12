@@ -46,6 +46,12 @@ export interface SessionImageRef {
   region?: SessionImageRegion;
 }
 
+export interface RecalledMemoryRef {
+  sessionId: string;
+  title: string;
+  topics: string[];
+}
+
 export interface InterpretationMessage {
   id: string;
   role: "user" | "assistant" | "tool";
@@ -71,6 +77,8 @@ export interface InterpretationMessage {
   evidence?: SourceEvidence[];
   /** 最终 assistant 消息中的结构化引用。 */
   citations?: CitationRef[];
+  /** 本轮实际注入的历史卡片轻量引用，仅用于反馈与原会话入口。 */
+  memoryRefs?: RecalledMemoryRef[];
 }
 
 export interface InterpretationSession {
@@ -93,6 +101,10 @@ export interface InterpretationSession {
   lastPromptTokens?: number;
   /** LLM 生成的一句话摘要，用于会话列表展示 */
   summary?: string;
+  /** 有新的成功回答尚未在退出对话时完成摘要；重启后保留，不自动发起请求。 */
+  summaryPending?: boolean;
+  /** 自定义解读的原始用户要求；避免记忆卡片从模板 prompt 复制选区原文。 */
+  initialQuery?: string;
 }
 
 /**

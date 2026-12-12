@@ -1,0 +1,157 @@
+.memory-disabled-hint {
+  margin: 10px 0 16px;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.memory-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.memory-clear {
+  border: none;
+  background: transparent;
+  color: var(--danger);
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.memory-clear.armed {
+  font-weight: 600;
+}
+
+.memory-clear:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-clear-warning {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  color: var(--danger);
+  font-size: 0.75rem;
+}
+
+.memory-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-content);
+  color: var(--text-primary);
+}
+
+.memory-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.memory-card {
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-content);
+}
+
+.memory-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.memory-card-title-row h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.memory-pending,
+.memory-edited {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: 0.68rem;
+}
+
+.memory-pending {
+  color: var(--warning, #ad6800);
+}
+
+.memory-card-takeaway {
+  margin: 8px 0;
+  color: var(--text-body);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.memory-topic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.memory-topic-list span {
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: var(--blue-tint);
+  color: var(--accent);
+  font-size: 0.7rem;
+}
+
+.memory-card-documents,
+.memory-card-time {
+  margin: 8px 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.memory-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.memory-card-actions button {
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.memory-card-actions button.danger {
+  color: var(--danger);
+  margin-left: auto;
+}
+
+.memory-card-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-empty {
+  padding: 20px 0;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+}

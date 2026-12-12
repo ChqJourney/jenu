@@ -13,6 +13,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import Icon from "./Icon";
 import IconSelect from "./IconSelect";
 import WhatsNewModal from "./WhatsNewModal";
+import MemorySettings, { type MemorySettingsProps } from "./MemorySettings";
 import { extractVersionSection } from "../utils/changelog";
 import { copyToClipboard } from "../utils/clipboard";
 import changelogRaw from "../../CHANGELOG.md?raw";
@@ -58,7 +59,7 @@ import "./SettingsModal.css";
 const MarkdownRenderer = lazy(() => import("./MarkdownRenderer"));
 
 type PromptTab = "translate" | "explain";
-type SettingsPage = "model" | "feature" | "system" | "about";
+type SettingsPage = "model" | "feature" | "memory" | "system" | "about";
 type UpdateState =
   | "idle"
   | "checking"
@@ -91,9 +92,16 @@ interface SettingsModalProps {
   onBeforeBackup?: () => Promise<void>;
   /** 有流式会话时禁用备份，保证快照一致。 */
   backupDisabled?: boolean;
+  memory?: Omit<MemorySettingsProps, "enabled" | "onEnabledChange">;
 }
 
-const PAGE_LIST: SettingsPage[] = ["model", "feature", "system", "about"];
+const PAGE_LIST: SettingsPage[] = [
+  "model",
+  "feature",
+  "memory",
+  "system",
+  "about",
+];
 const MIN_TOOL_ROUNDS = 5;
 const MAX_TOOL_ROUNDS = 200;
 
@@ -120,6 +128,7 @@ export default function SettingsModal({
   onRunWizard,
   onBeforeBackup,
   backupDisabled = false,
+  memory,
 }: SettingsModalProps) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
@@ -1090,6 +1099,16 @@ export default function SettingsModal({
                     </div>
                   </section>
                 </>
+              )}
+
+              {activePage === "memory" && memory && (
+                <MemorySettings
+                  {...memory}
+                  enabled={settings.memoryEnabled}
+                  onEnabledChange={(memoryEnabled) =>
+                    setSettings((current) => ({ ...current, memoryEnabled }))
+                  }
+                />
               )}
 
               {activePage === "system" && (

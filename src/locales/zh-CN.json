@@ -267,6 +267,7 @@
     "pages": {
       "model": "模型设置",
       "feature": "功能设置",
+      "memory": "记忆设置",
       "system": "系统设置",
       "about": "关于"
     },
@@ -332,7 +333,7 @@
     "licenseError": "无法加载许可证内容",
     "resetAll": "恢复全部默认",
     "backupTitle": "数据备份",
-    "backupHint": "备份全部批注、解读会话、图片、设置和最近文件。不包含 PDF 原件、API Key、日志、词典及临时暂存片段；ZIP 未加密，请妥善保管。",
+    "backupHint": "备份全部批注、解读会话、图片、记忆、设置和最近文件。不包含 PDF 原件、API Key、日志、词典及临时暂存片段；ZIP 未加密，请妥善保管。",
     "backupExport": "导出备份",
     "backupRestore": "从备份恢复",
     "backupWorking": "正在处理备份…",
@@ -454,7 +455,7 @@
     "toolLimitReachedFallback": "已达到本次文档查阅工具调用上限。请基于右侧已展示的查阅记录和原文片段继续判断；如仍需更多条款核对，可以调高「最大工具调用次数」后重新发起解读。",
     "toolCallCancelled": "（本次文档查阅已被用户中止，未执行。）",
     "toolImageContext": "（页面截图工具返回的图像：第 {{page}} 页。请结合图像内容回答。）",
-    "summarizePrompt": "请用{{targetLanguage}}把以下标准文档解读会话概括成一句话标题（30 字以内），只输出标题本身，不要引号、不要解释：\n\n用户请求：\n{{request}}\n\n解读内容：\n{{answer}}"
+    "summarizePrompt": "请用{{targetLanguage}}总结以下专业文档解读会话。只输出一个完整 JSON 对象，不要使用代码围栏，不要添加任何解释：{\"title\":\"60 字以内的一句话标题\",\"takeaway\":\"500 字以内的核心理解摘要\",\"topics\":[\"最多 8 个专业术语、常见表达或带前缀的条款号\"],\"standardRefs\":[\"仅填写会话文本中明确出现的完整标准号，包含部分号和显式年份；没有则为空数组\"]}。不要猜测标准号，不要复制完整回答。\n\n用户请求：\n{{request}}\n\n解读内容：\n{{answer}}"
   },
   "tools": {
     "status": {
@@ -570,9 +571,46 @@
     "expandSvg": "放大 SVG",
     "svgDialog": "SVG 图"
   },
+  "memory": {
+    "titleSetting": "相关解读记忆",
+    "enabledHint": "开启后，会从成功的解读和提问生成简短卡片并保存在本机。相关问题命中时，卡片标题、主题和摘要会发送给当前模型平台；本地检索不调用模型，也不产生检索费用。",
+    "enable": "启用相关解读记忆",
+    "disabledHint": "关闭后立即停止创建、更新和召回记忆；已有卡片仍可查看、编辑、删除或清空。",
+    "count": "已保存 {{count}} / {{max}} 条",
+    "full": "记忆已满，新记忆已暂停，请手动删除或清空。",
+    "clearAll": "清空全部记忆",
+    "clearConfirm": "再次点击确认清空",
+    "clearWarning": "将永久删除全部 {{count}} 条记忆，原会话、批注和文档不受影响。",
+    "searchPlaceholder": "搜索标题、主题、问题或文件名",
+    "empty": "暂无记忆。完成一次成功的解读或提问后会在这里显示。",
+    "noSearchResults": "没有匹配的记忆",
+    "loadFailed": "记忆文件读取失败，原文件已保留备份。请查看日志排查。",
+    "actionFailed": "操作失败，请重试。",
+    "saveFailed": "保存失败，编辑内容已保留，请重试。",
+    "editInvalid": "请检查必填项、字段长度以及主题和问题的数量限制。",
+    "title": "标题",
+    "takeaway": "核心理解",
+    "topicsEdit": "主题（逗号或换行分隔，最多 8 项）",
+    "queriesEdit": "典型问题（每行一条，最多 5 条）",
+    "standardRefs": "标准号（只读）",
+    "documents": "关联文档（只读）",
+    "none": "无",
+    "viewSession": "查看原会话",
+    "sessionMissing": "未找到原会话，它可能已被删除。",
+    "editTitle": "编辑记忆",
+    "deleteTitle": "删除记忆",
+    "deleteConfirm": "只删除「{{title}}」这条记忆，不删除原会话。确认继续吗？",
+    "pending": "待更新",
+    "edited": "已编辑",
+    "retry": "重试生成",
+    "retrying": "正在生成…",
+    "updatedAt": "更新于 {{time}}",
+    "recalled": "联系了 {{count}} 条历史解读"
+  },
   "common": {
     "cancel": "取消",
     "save": "保存",
+    "saving": "保存中…",
     "send": "发送",
     "stop": "中止",
     "close": "关闭",

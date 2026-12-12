@@ -7,6 +7,7 @@ import {
   InterpretationSession,
   SessionImageRef,
   SessionSortMode,
+  RecalledMemoryRef,
   collectTurnProcess,
   readSessionImage,
   sessionBelongsToHashes,
@@ -69,6 +70,8 @@ interface AiChatPanelProps {
   visionCapable?: boolean;
   onFollowUp: (sessionId: string, prompt: string, images: Uint8Array[]) => void;
   onInterrupt?: (sessionId: string) => void;
+  /** 返回列表或切换到另一个会话时，通知持久化层处理待摘要状态。 */
+  onExitSession?: (sessionId: string) => void;
   /** 面板内删除会话（连带删除 PDF 上的对应标记） */
   onDeleteSession?: (sessionId: string) => void;
   onToggleVisibility?: () => void;
@@ -83,6 +86,8 @@ interface AiChatPanelProps {
   /** 发起解读 / 自定义解读 / 重新解读后请求直接进入该会话 chatbox；
    *  nonce 变化即生效，用户之后可自由返回列表。 */
   expandSessionRequest?: { id: string; nonce: number } | null;
+  /** 查看本轮召回卡片的原会话，不执行原文跳转。 */
+  onOpenMemorySession?: (sessionId: string) => void;
 }
 
 export default function AiChatPanel({
@@ -104,6 +109,7 @@ export default function AiChatPanel({
   visionCapable = false,
   onFollowUp,
   onInterrupt,
+  onExitSession,
   onDeleteSession,
   onToggleVisibility,
   contextWindow = 128000,
@@ -111,6 +117,7 @@ export default function AiChatPanel({
   onSessionSortModeChange,
   tabRequest,
   expandSessionRequest,
+  onOpenMemorySession,
 }: AiChatPanelProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>(
@@ -158,6 +165,19 @@ export default function AiChatPanel({
       null,
     [sessions, allSessions, activeSessionId]
   );
+
+  // 返回列表或直接进入另一会话都视为退出当前会话；首轮挂载不触发。
+  const previousChatboxSessionIdRef = useRef(activeSessionId);
+  useEffect(() => {
+    const previousId = previousChatboxSessionIdRef.current;
+    if (previousId && previousId !== activeSessionId) {
+      const previousSession = (allSessions ?? sessions).find(
+        (session) => session.id === previousId
+      );
+      if (previousSession) onExitSession?.(previousId);
+    }
+    previousChatboxSessionIdRef.current = activeSessionId;
+  }, [activeSessionId, allSessions, sessions, onExitSession]);
 
   // 解读生成期间自动滚动到底部；用户主动滚动后暂停，回到底部时恢复。
   useEffect(() => {
@@ -647,6 +667,14 @@ export default function AiChatPanel({
                         )}
                       </div>
                     )}
+                    {message.role === "assistant" &&
+                      message.memoryRefs &&
+                      message.memoryRefs.length > 0 && (
+                        <MemoryRecallNotice
+                          refs={message.memoryRefs}
+                          onOpenSession={onOpenMemorySession}
+                        />
+                      )}
                     {hasContentBubble && (
                       <div className="ai-chat-content">
                         {showStreamingDots ? (
@@ -1021,6 +1049,48 @@ export default function AiChatPanel({
             </>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+function MemoryRecallNotice({
+  refs,
+  onOpenSession,
+}: {
+  refs: RecalledMemoryRef[];
+  onOpenSession?: (sessionId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="memory-recall-notice">
+      <button
+        type="button"
+        className="memory-recall-toggle"
+        onClick={() => setExpanded((value) => !value)}
+        aria-expanded={expanded}
+      >
+        <Icon name={expanded ? "chevron-up" : "chevron-down"} size={12} />
+        {t("memory.recalled", { count: refs.length })}
+      </button>
+      {expanded && (
+        <div className="memory-recall-list">
+          {refs.map((ref) => (
+            <div className="memory-recall-item" key={ref.sessionId}>
+              <strong>{ref.title}</strong>
+              {ref.topics.length > 0 && <span>{ref.topics.join("、")}</span>}
+              {onOpenSession && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSession(ref.sessionId)}
+                >
+                  {t("memory.viewSession")}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

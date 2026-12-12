@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS = {
   maxToolRounds: 20,
   agentToolsEnabled: false,
   webSearchEnabled: false,
+  memoryEnabled: false,
   targetLanguage: "中文",
   systemPrompts: {
     translate:
@@ -318,6 +319,7 @@ describe("settings service", () => {
       maxToolRounds: 20,
       agentToolsEnabled: true,
       webSearchEnabled: false,
+      memoryEnabled: false,
       targetLanguage: "中文",
       systemPrompts: {
         translate: "translate prompt",

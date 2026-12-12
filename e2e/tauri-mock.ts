@@ -38,6 +38,10 @@ export interface TauriMockOptions {
   /** 从首个解读 prompt 中提取程序分配的来源 ID，返回有效结构化引用。 */
   streamSourceCitation?: boolean;
   streamIntervalMs?: number;
+  /** 记忆 E2E 的初始卡片与结构化摘要响应。 */
+  memoryCards?: Array<Record<string, unknown>>;
+  memorySummary?: Record<string, unknown> | string;
+  memorySummaryDelayMs?: number;
 }
 
 export async function setupTauriMock(page: Page, options: TauriMockOptions) {
@@ -59,6 +63,9 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
       streamChunks,
       streamSourceCitation,
       streamIntervalMs,
+      memoryCards,
+      memorySummary,
+      memorySummaryDelayMs,
     }) => {
       // 并排对照的一次性引导气泡（.split-coachmark）会在开 2 个 tab 时出现，
       // 提前标记已读，避免干扰 tab 栏交互与断言。
@@ -76,6 +83,20 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
 
       const bytesByPath = new Map(pdfs.map((p) => [p.path, p.bytes]));
       const dialogQueue = pdfs.map((p) => p.path);
+      let memories = memoryCards ?? [];
+      try {
+        const saved = localStorage.getItem("jenu-test-memory");
+        if (saved) memories = JSON.parse(saved);
+      } catch {
+        // ignore malformed test-only state
+      }
+      const systemPrompts: string[] = [];
+      (window as any).__memoryCards = memories;
+      (window as any).__memorySystemPrompts = systemPrompts;
+      const persistMemories = () => {
+        (window as any).__memoryCards = memories;
+        localStorage.setItem("jenu-test-memory", JSON.stringify(memories));
+      };
 
       const invoke = async (
         cmd: string,
@@ -84,6 +105,10 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
         if (cmd === "plugin:dialog|open") {
           return dialogQueue.length > 0 ? dialogQueue.shift() : null;
         }
+        if (cmd === "plugin:dialog|ask" || cmd === "plugin:dialog|confirm") {
+          return true;
+        }
+        if (cmd === "plugin:dialog|message") return "Ok";
         if (cmd === "authorize_pdf_path" || cmd === "authorize_document_path") {
           return undefined;
         }
@@ -108,6 +133,44 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
         if (cmd === "load_session") return null;
         if (cmd === "save_session") return undefined;
         if (cmd === "delete_session") return undefined;
+        if (cmd === "load_memory") {
+          return { schemaVersion: 1, cards: memories };
+        }
+        if (cmd === "upsert_memory") {
+          const card = args?.card as Record<string, unknown>;
+          memories = [
+            ...memories.filter((item) => item.sessionId !== card.sessionId),
+            card,
+          ];
+          persistMemories();
+          return undefined;
+        }
+        if (cmd === "delete_memory") {
+          memories = memories.filter(
+            (card) => card.sessionId !== args?.sessionId
+          );
+          persistMemories();
+          return undefined;
+        }
+        if (cmd === "clear_memory") {
+          memories = [];
+          persistMemories();
+          return undefined;
+        }
+        if (cmd === "rekey_memory") {
+          memories = memories.map((card) =>
+            card.sessionId === args?.oldSessionId
+              ? {
+                  ...card,
+                  id: args?.newSessionId,
+                  sessionId: args?.newSessionId,
+                  refreshPending: !card.userEdited,
+                }
+              : card
+          );
+          persistMemories();
+          return undefined;
+        }
         if (cmd === "load_settings") {
           return {
             llm: {
@@ -140,15 +203,34 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
           const channel = args?.onEvent as {
             onmessage: (msg: unknown) => void;
           };
+          const params = args?.params as
+            { messages?: { role: string; content: unknown }[] } | undefined;
+          const system = params?.messages?.[0];
+          if (system?.role === "system" && typeof system.content === "string") {
+            systemPrompts.push(system.content);
+          }
+          const isSummary =
+            params?.messages?.length === 1 &&
+            typeof params.messages[0].content === "string" &&
+            params.messages[0].content.includes("standardRefs");
           const sourceId = streamSourceCitation
             ? JSON.stringify(args?.params ?? {}).match(
                 /来源 ID：([A-Za-z0-9_-]+)/
               )?.[1]
             : undefined;
-          const chunks = sourceId
-            ? [`已核对原文[[cite:${sourceId}]]。`]
-            : (streamChunks ?? ["标准解读"]);
-          const interval = streamIntervalMs;
+          const chunks =
+            isSummary && memorySummary
+              ? [
+                  typeof memorySummary === "string"
+                    ? memorySummary
+                    : JSON.stringify(memorySummary),
+                ]
+              : sourceId
+                ? [`已核对原文[[cite:${sourceId}]]。`]
+                : (streamChunks ?? ["标准解读"]);
+          const interval = isSummary
+            ? (memorySummaryDelayMs ?? streamIntervalMs)
+            : streamIntervalMs;
           return new Promise<void>((resolve) => {
             let i = 0;
             const push = () => {
@@ -197,6 +279,9 @@ export async function setupTauriMock(page: Page, options: TauriMockOptions) {
       streamChunks: options.streamChunks ?? null,
       streamSourceCitation: options.streamSourceCitation ?? false,
       streamIntervalMs: options.streamIntervalMs ?? 50,
+      memoryCards: options.memoryCards ?? null,
+      memorySummary: options.memorySummary ?? null,
+      memorySummaryDelayMs: options.memorySummaryDelayMs ?? null,
     }
   );
 }

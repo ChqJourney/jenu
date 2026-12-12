@@ -19,7 +19,11 @@ import type {
   DocumentLocation,
   DocumentViewerState,
 } from "./services/documents";
-import { InterpretationSession, SessionSortMode } from "./services/sessions";
+import {
+  InterpretationSession,
+  SessionSortMode,
+  loadSession,
+} from "./services/sessions";
 import { SelectionAction } from "./services/llm";
 import { useTabs, type HibernationContext } from "./hooks/useTabs";
 import { usePersistence } from "./hooks/usePersistence";
@@ -478,6 +482,8 @@ function App() {
     handleReinterpretSession: persistenceHandleReinterpretSession,
     abortSessionsForTab: persistenceAbortSessionsForTab,
     setStashes: persistenceSetStashes,
+    setSessions: persistenceSetSessions,
+    syncMemoryEnabled: persistenceSyncMemoryEnabled,
     findSessionIdByAnnotationId: persistenceFindSessionIdByAnnotationId,
   } = persistence;
 
@@ -859,6 +865,7 @@ function App() {
     async (newSettings: AppSettings) => {
       try {
         await saveSettings(newSettings);
+        persistenceSyncMemoryEnabled(newSettings.memoryEnabled);
         setSettings(newSettings);
         setSettingsOpen(false);
         // 设置页可能刚写入或删除了 Key，刷新标题栏可见性
@@ -868,7 +875,7 @@ function App() {
         throw err;
       }
     },
-    [refreshApiKeyConfigured]
+    [refreshApiKeyConfigured, persistenceSyncMemoryEnabled]
   );
 
   // 配置向导完成：保存并应用最终设置，关闭向导。
@@ -1069,6 +1076,37 @@ function App() {
       nonce: (prev?.nonce ?? 0) + 1,
     }));
   }, []);
+
+  const handleOpenMemorySession = useCallback(
+    async (sessionId: string) => {
+      let session = persistence.sessions.find((item) => item.id === sessionId);
+      if (!session) {
+        session = (await loadSession(sessionId)) ?? undefined;
+        if (session) {
+          const loaded = session;
+          persistenceSetSessions((sessions) =>
+            sessions.some((item) => item.id === sessionId)
+              ? sessions
+              : [...sessions, loaded]
+          );
+        }
+      }
+      if (!session) {
+        await showMessage(t("common.notice"), t("memory.sessionMissing"));
+        return;
+      }
+      setSettingsOpen(false);
+      layout.openRightPanel();
+      requestExpandSession(sessionId);
+    },
+    [
+      persistence.sessions,
+      persistenceSetSessions,
+      layout,
+      requestExpandSession,
+      t,
+    ]
+  );
 
   const handleAddToStash = useCallback(
     (text: string) => {
@@ -1705,6 +1743,7 @@ function App() {
                     onCitationClick={handleCitationClick}
                     onFollowUp={persistence.handleFollowUp}
                     onInterrupt={persistence.handleInterruptSession}
+                    onExitSession={persistence.handleSessionExit}
                     onDeleteSession={persistence.handleDeleteSession}
                     onToggleVisibility={layout.toggleRight}
                     contextWindow={contextWindow}
@@ -1712,6 +1751,9 @@ function App() {
                     onSessionSortModeChange={handleSessionSortModeChange}
                     tabRequest={panelTabRequest}
                     expandSessionRequest={expandSessionRequest}
+                    onOpenMemorySession={(sessionId) =>
+                      void handleOpenMemorySession(sessionId)
+                    }
                   />
                 </div>
               </>
@@ -1841,6 +1883,7 @@ function App() {
                   onCitationClick={handleCitationClick}
                   onFollowUp={persistence.handleFollowUp}
                   onInterrupt={persistence.handleInterruptSession}
+                  onExitSession={persistence.handleSessionExit}
                   onDeleteSession={persistence.handleDeleteSession}
                   onToggleVisibility={layout.toggleRight}
                   contextWindow={contextWindow}
@@ -1848,6 +1891,9 @@ function App() {
                   onSessionSortModeChange={handleSessionSortModeChange}
                   tabRequest={panelTabRequest}
                   expandSessionRequest={expandSessionRequest}
+                  onOpenMemorySession={(sessionId) =>
+                    void handleOpenMemorySession(sessionId)
+                  }
                 />
               </div>
             ) : (
@@ -1874,6 +1920,16 @@ function App() {
           backupDisabled={persistence.sessions.some(
             (session) => session.isStreaming
           )}
+          memory={{
+            cards: persistence.memoryCards,
+            loadFailed: persistence.memoryLoadFailed,
+            onEdit: persistence.handleEditMemory,
+            onDelete: persistence.handleDeleteMemory,
+            onClear: persistence.handleClearMemory,
+            onRetry: persistence.handleRetryMemory,
+            onOpenSession: (sessionId) =>
+              void handleOpenMemorySession(sessionId),
+          }}
         />
       )}
       {wizardOpen && (

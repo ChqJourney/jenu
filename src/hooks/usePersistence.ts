@@ -55,6 +55,27 @@ import {
   extractCitationRefs,
   type SourceEvidence,
 } from "../services/citations";
+import {
+  applyMemoryEdit,
+  buildFallbackMemorySummary,
+  buildMemoryCard,
+  truncateUnicode,
+  clearMemory,
+  deleteMemory,
+  loadMemory,
+  parseMemorySummary,
+  rekeyMemory,
+  upsertMemory,
+  MEMORY_CAPACITY,
+  type MemoryCard,
+  type MemoryEditInput,
+} from "../services/memory";
+import {
+  buildMemorySnapshot,
+  retrieveMemories,
+  type MemorySnapshot,
+} from "../services/memoryRetrieval";
+import { extractStandardRefs } from "../services/standardIdentifiers";
 
 export type { SelectionState } from "../services/selection";
 
@@ -76,6 +97,11 @@ export interface UsePersistenceProps {
   focusedTab: PdfTab | null;
   openRightPanel: () => void;
   settings: AppSettings;
+}
+
+export interface StartSessionOptions {
+  initialSummary?: string;
+  initialQuery?: string;
 }
 
 export interface UsePersistenceReturn {
@@ -116,6 +142,8 @@ export interface UsePersistenceReturn {
     images?: Uint8Array[]
   ) => void;
   handleInterruptSession: (sessionId: string) => void;
+  /** 退出会话阅读时，对待摘要会话执行一次异步结构化摘要。 */
+  handleSessionExit: (sessionId: string) => void;
   handleSessionUpdate: (updatedSession: InterpretationSession) => void;
   handleAnnotationUpdate: (
     id: string,
@@ -125,6 +153,13 @@ export interface UsePersistenceReturn {
   handleDeleteSession: (sessionId: string) => Promise<void>;
   /** 重新解读：返回新会话 id 供面板切入 chatbox；会话缺失/流式中返回 null */
   handleReinterpretSession: (sessionId: string) => string | null;
+  memoryCards: MemoryCard[];
+  memoryLoadFailed: boolean;
+  handleEditMemory: (sessionId: string, edit: MemoryEditInput) => Promise<void>;
+  handleDeleteMemory: (sessionId: string) => Promise<void>;
+  handleClearMemory: () => Promise<void>;
+  handleRetryMemory: (sessionId: string) => Promise<void>;
+  syncMemoryEnabled: (enabled: boolean) => void;
   handleUpdateStash: (id: string, text: string) => void;
   findSessionIdByAnnotationId: (id: string) => string | undefined;
   abortSessionsForTab: (
@@ -261,6 +296,37 @@ export function usePersistence({
     sessionsRef.current = sessions;
   }, [sessions]);
 
+  const [memoryCards, setMemoryCardsState] = useState<MemoryCard[]>([]);
+  const [memoryLoadFailed, setMemoryLoadFailed] = useState(false);
+  const memoryCardsRef = useRef<MemoryCard[]>([]);
+  const memoryWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const deletedMemoryIdsRef = useRef<Set<string>>(new Set());
+  const memoryClearedRef = useRef(false);
+  const memoryClearGenerationRef = useRef(0);
+  const setMemoryCards = useCallback(
+    (value: React.SetStateAction<MemoryCard[]>) => {
+      const previous = memoryCardsRef.current;
+      const next = typeof value === "function" ? value(previous) : value;
+      if (next === previous) return;
+      memoryCardsRef.current = next;
+      setMemoryCardsState(next);
+    },
+    []
+  );
+  const enqueueMemoryTask = useCallback(
+    <T>(task: () => Promise<T>): Promise<T> => {
+      let value: T;
+      const run = memoryWriteQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          value = await task();
+        });
+      memoryWriteQueueRef.current = run.catch(() => undefined);
+      return run.then(() => value);
+    },
+    []
+  );
+
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -292,10 +358,140 @@ export function usePersistence({
   // 启动时先落盘并把文件名引用写到最新 user 消息上，保证 buildApiMessages
   // 读得到引用（saveSessionImage 是异步 invoke，无法在同步创建链路里完成）。
   const pendingUserImagesRef = useRef<Map<string, Uint8Array[]>>(new Map());
+  const summaryInFlightRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+
+  const syncMemoryEnabled = useCallback((enabled: boolean) => {
+    settingsRef.current = {
+      ...settingsRef.current,
+      memoryEnabled: enabled,
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadMemory()
+      .then((cards) => {
+        if (cancelled || memoryClearedRef.current) return;
+        setMemoryCards(
+          cards.filter(
+            (card) => !deletedMemoryIdsRef.current.has(card.sessionId)
+          )
+        );
+        setMemoryLoadFailed(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setMemoryLoadFailed(true);
+        error(`Failed to load memory: ${err}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [setMemoryCards]);
+
+  const commitMemoryCard = useCallback(
+    (
+      card: MemoryCard,
+      automatic = false,
+      expectedClearGeneration?: number
+    ): Promise<boolean> =>
+      enqueueMemoryTask(async () => {
+        if (automatic && !settingsRef.current.memoryEnabled) return false;
+        if (
+          automatic &&
+          (deletedMemoryIdsRef.current.has(card.sessionId) ||
+            (expectedClearGeneration !== undefined &&
+              expectedClearGeneration !== memoryClearGenerationRef.current))
+        ) {
+          return false;
+        }
+        deletedMemoryIdsRef.current.delete(card.sessionId);
+        const current = memoryCardsRef.current;
+        const existing = current.find(
+          (item) => item.sessionId === card.sessionId
+        );
+        if (!existing && current.length >= MEMORY_CAPACITY) return false;
+        try {
+          await upsertMemory(card);
+          setMemoryCards((cards) => [
+            ...cards.filter((item) => item.sessionId !== card.sessionId),
+            card,
+          ]);
+          return true;
+        } catch (err) {
+          error(`Failed to save memory: ${err}`);
+          if (!automatic) throw err;
+          return false;
+        }
+      }),
+    [enqueueMemoryTask, setMemoryCards]
+  );
+
+  const handleEditMemory = useCallback(
+    async (sessionId: string, edit: MemoryEditInput) => {
+      const card = memoryCardsRef.current.find(
+        (item) => item.sessionId === sessionId
+      );
+      if (!card) throw new Error("Memory card not found");
+      await commitMemoryCard(applyMemoryEdit(card, edit));
+      setSessions((sessions) =>
+        sessions.map((session) =>
+          session.id === sessionId
+            ? { ...session, summaryPending: false }
+            : session
+        )
+      );
+    },
+    [commitMemoryCard, setSessions]
+  );
+
+  const handleDeleteMemory = useCallback(
+    async (sessionId: string) => {
+      deletedMemoryIdsRef.current.add(sessionId);
+      const removed = memoryCardsRef.current.find(
+        (card) => card.sessionId === sessionId
+      );
+      setMemoryCards((cards) =>
+        cards.filter((card) => card.sessionId !== sessionId)
+      );
+      await enqueueMemoryTask(async () => {
+        try {
+          await deleteMemory(sessionId);
+        } catch (err) {
+          deletedMemoryIdsRef.current.delete(sessionId);
+          if (
+            removed &&
+            !memoryCardsRef.current.some((card) => card.sessionId === sessionId)
+          ) {
+            setMemoryCards((cards) => [...cards, removed]);
+          }
+          error(`Failed to delete memory: ${err}`);
+          throw err;
+        }
+      });
+    },
+    [enqueueMemoryTask, setMemoryCards]
+  );
+
+  const handleClearMemory = useCallback(async () => {
+    const previous = memoryCardsRef.current;
+    memoryClearedRef.current = true;
+    memoryClearGenerationRef.current += 1;
+    setMemoryCards([]);
+    await enqueueMemoryTask(async () => {
+      try {
+        await clearMemory();
+      } catch (err) {
+        if (memoryCardsRef.current.length === 0) setMemoryCards(previous);
+        error(`Failed to clear memory: ${err}`);
+        throw err;
+      }
+    });
+  }, [enqueueMemoryTask, setMemoryCards]);
 
   const visibleTabIds = useMemo(() => {
     const ids = new Set<string>();
@@ -535,6 +731,7 @@ export function usePersistence({
       );
       if (!pdfAdvanced && !sessionsAdvanced) break;
     }
+    await memoryWriteQueueRef.current.catch(() => undefined);
     lastPdfPersistAtRef.current = Date.now();
     lastSessionPersistAtRef.current = Date.now();
   }, [persistDirtyHashes, persistChangedSessions]);
@@ -757,6 +954,184 @@ export function usePersistence({
     return name;
   }, []);
 
+  const generateSessionSummary = useCallback(
+    (
+      session: InterpretationSession,
+      finalContent: string
+    ): Promise<boolean> => {
+      if (!finalContent.trim()) return Promise.resolve(false);
+      const truncate = (text: string, max: number) =>
+        text.length > max ? text.slice(0, max) : text;
+      const transcript = truncate(
+        session.messages
+          .filter(
+            (message) =>
+              (message.role === "user" || message.role === "assistant") &&
+              !message.error &&
+              message.content.trim()
+          )
+          .map(
+            (message) =>
+              `${message.role === "user" ? "用户" : "助手"}：${truncate(message.content, 1200)}`
+          )
+          .join("\n\n"),
+        6000
+      );
+      const targetLanguage = settingsRef.current.targetLanguage;
+      const summaryClearGeneration = memoryClearGenerationRef.current;
+      let accumulated = "";
+      return new Promise((resolve) => {
+        void streaming.run(
+          `summary-${session.id}`,
+          [
+            {
+              role: "user",
+              content: i18n.t("llm.summarizePrompt", {
+                targetLanguage,
+                request: transcript,
+                answer: truncate(finalContent, 1500),
+              }),
+            },
+          ],
+          {
+            onChunk: (_chunk, current) => {
+              accumulated = current;
+            },
+            onDone: () => {
+              void (async () => {
+                const parsed = parseMemorySummary(accumulated);
+                if (parsed.kind === "invalid") {
+                  warn("Session summary generation returned invalid output");
+                  resolve(false);
+                  return;
+                }
+                const title = parsed.title;
+                setSessions((sessions) =>
+                  sessions.map((item) =>
+                    item.id === session.id ? { ...item, summary: title } : item
+                  )
+                );
+                if (!settingsRef.current.memoryEnabled) {
+                  resolve(false);
+                  return;
+                }
+                const latestSession = sessionsRef.current.find(
+                  (item) => item.id === session.id
+                );
+                if (
+                  !latestSession ||
+                  summaryClearGeneration !== memoryClearGenerationRef.current
+                ) {
+                  resolve(false);
+                  return;
+                }
+                const existing = memoryCardsRef.current.find(
+                  (card) => card.sessionId === session.id
+                );
+                if (existing?.userEdited) {
+                  setSessions((sessions) =>
+                    sessions.map((item) =>
+                      item.id === session.id
+                        ? { ...item, summaryPending: false }
+                        : item
+                    )
+                  );
+                  resolve(true);
+                  return;
+                }
+                let memorySummary =
+                  parsed.kind === "structured" ? parsed.summary : undefined;
+                if (parsed.kind === "plainTitle") {
+                  info(
+                    "Session summary returned a plain title; building memory locally"
+                  );
+                  memorySummary =
+                    buildFallbackMemorySummary(
+                      latestSession,
+                      parsed.title,
+                      finalContent
+                    ) ?? undefined;
+                }
+                if (!memorySummary) {
+                  resolve(false);
+                  return;
+                }
+                const card = buildMemoryCard(
+                  latestSession,
+                  memorySummary,
+                  existing
+                );
+                const saved = card
+                  ? await commitMemoryCard(card, true, summaryClearGeneration)
+                  : false;
+                if (saved) {
+                  setSessions((sessions) =>
+                    sessions.map((item) =>
+                      item.id === session.id
+                        ? { ...item, summaryPending: false }
+                        : item
+                    )
+                  );
+                }
+                resolve(saved);
+              })().catch((err) => {
+                warn(`Session memory generation failed: ${err}`);
+                resolve(false);
+              });
+            },
+            onError: (message) => {
+              warn(`Session summary generation failed: ${message}`);
+              resolve(false);
+            },
+            onAbort: () => resolve(false),
+          },
+          { thinking: "disabled" }
+        );
+      });
+    },
+    [commitMemoryCard, setSessions, streaming]
+  );
+
+  const requestSessionSummary = useCallback(
+    (session: InterpretationSession, answer: string): Promise<boolean> => {
+      if (summaryInFlightRef.current.has(session.id)) {
+        return Promise.resolve(false);
+      }
+      summaryInFlightRef.current.add(session.id);
+      return generateSessionSummary(session, answer).finally(() => {
+        summaryInFlightRef.current.delete(session.id);
+      });
+    },
+    [generateSessionSummary]
+  );
+
+  const handleSessionExit = useCallback(
+    (sessionId: string) => {
+      const session = sessionsRef.current.find((item) => item.id === sessionId);
+      if (
+        !session?.summaryPending ||
+        session.isStreaming ||
+        !settingsRef.current.memoryEnabled
+      ) {
+        return;
+      }
+      const card = memoryCardsRef.current.find(
+        (item) => item.sessionId === sessionId
+      );
+      if (card?.userEdited) return;
+      const answer = [...session.messages]
+        .reverse()
+        .find(
+          (message) =>
+            message.role === "assistant" &&
+            !message.error &&
+            message.content.trim()
+        )?.content;
+      if (answer) void requestSessionSummary(session, answer);
+    },
+    [requestSessionSummary]
+  );
+
   const runSessionStream = useCallback(
     (session: InterpretationSession, messageId: string) => {
       const sessionRef = { current: session };
@@ -797,6 +1172,33 @@ export function usePersistence({
         sessionRef.current.action === "custom" &&
         sessionRef.current.sources.length === 0;
 
+      const memorySnapshot: MemorySnapshot = (() => {
+        if (!currentSettings.memoryEnabled || !isAgentAction) {
+          return { prompt: "", cards: [] };
+        }
+        const currentSession = sessionRef.current;
+        const query =
+          [...currentSession.messages]
+            .reverse()
+            .find((message) => message.role === "user")?.content ?? "";
+        const selection = currentSession.sources
+          .map((source) => source.text)
+          .join("\n");
+        const recalled = retrieveMemories(
+          {
+            query,
+            selection,
+            fileHash:
+              currentSession.anchorFileHash ??
+              currentSession.sources[0]?.source.fileHash,
+            standardRefs: extractStandardRefs(`${query}\n${selection}`),
+            currentSessionId: currentSession.id,
+          },
+          memoryCardsRef.current
+        );
+        return buildMemorySnapshot(recalled);
+      })();
+
       // 工具引导按开启的工具集分别追加：PDF 文档工具一段、联网搜索一段。
       const buildToolsAddendum = () => {
         const addenda: string[] = [];
@@ -810,23 +1212,28 @@ export function usePersistence({
       };
 
       const buildSystemContent = () => {
+        let stableContent: string;
         if (isFreeQuestion) {
           const base = i18n.t(
             toolsEnabled ? "llm.askWithToolsPrompt" : "llm.askNoToolsPrompt",
             { targetLanguage: currentSettings.targetLanguage }
           );
           const addendum = buildToolsAddendum();
-          return [base, i18n.t("llm.pageNumberingAddendum"), addendum]
+          stableContent = [base, i18n.t("llm.pageNumberingAddendum"), addendum]
             .filter(Boolean)
             .join("\n\n");
+        } else {
+          const base = buildSystemPrompt(
+            sessionRef.current.action ?? "explain",
+            currentSettings.targetLanguage,
+            currentSettings.systemPrompts
+          );
+          const addendum = buildToolsAddendum();
+          stableContent = addendum ? `${base}\n\n${addendum}` : base;
         }
-        const base = buildSystemPrompt(
-          sessionRef.current.action ?? "explain",
-          currentSettings.targetLanguage,
-          currentSettings.systemPrompts
-        );
-        const addendum = buildToolsAddendum();
-        return addendum ? `${base}\n\n${addendum}` : base;
+        return memorySnapshot.prompt
+          ? `${stableContent}\n\n${memorySnapshot.prompt}`
+          : stableContent;
       };
 
       /**
@@ -1145,6 +1552,11 @@ export function usePersistence({
               },
               onUsage: (u) => {
                 usage = u;
+                if (memorySnapshot.prompt || u.cachedTokens !== undefined) {
+                  info(
+                    `memoryContextUsage: sessionId=${sessionRef.current.id} memoryChars=${Array.from(memorySnapshot.prompt).length} promptTokens=${u.promptTokens} cachedTokens=${u.cachedTokens ?? "unavailable"}`
+                  );
+                }
               },
               onError: (message, error) => {
                 // 强制 flush，保证已到达但未落状态的 chunk 不丢失。
@@ -1292,7 +1704,19 @@ export function usePersistence({
             const updated = {
               ...s,
               messages: s.messages.map((m) =>
-                m.id === messageId ? { ...m, citations } : m
+                m.id === messageId
+                  ? {
+                      ...m,
+                      citations,
+                      memoryRefs: memorySnapshot.cards.length
+                        ? memorySnapshot.cards.map((card) => ({
+                            sessionId: card.sessionId,
+                            title: card.title,
+                            topics: card.topics,
+                          }))
+                        : undefined,
+                    }
+                  : m
               ),
             };
             sessionRef.current = updated;
@@ -1318,45 +1742,65 @@ export function usePersistence({
         );
       };
 
-      // 首轮成功收尾后生成一句话摘要（fire-and-forget）：供会话列表展示。
-      // 不走 agent loop、不带工具；失败仅记日志，下次成功收尾时重试。
-      const maybeGenerateSummary = (finalContent: string) => {
-        const current = sessionRef.current;
-        if (current.summary) return;
-        const firstUser = current.messages.find((m) => m.role === "user");
-        const truncate = (text: string, max: number) =>
-          text.length > max ? text.slice(0, max) : text;
-        let acc = "";
-        void streaming.run(
-          `summary-${current.id}`,
-          [
-            {
-              role: "user",
-              content: i18n.t("llm.summarizePrompt", {
-                targetLanguage: currentSettings.targetLanguage,
-                request: truncate(firstUser?.content ?? "", 1500),
-                answer: truncate(finalContent, 1500),
-              }),
-            },
-          ],
-          {
-            onChunk: (_chunk, accumulated) => {
-              acc = accumulated;
-            },
-            onDone: () => {
-              const summary = acc.trim();
-              if (!summary) return;
-              setSessions((prev) =>
-                prev.map((s) => (s.id === current.id ? { ...s, summary } : s))
-              );
-            },
-            onError: (message) => {
-              warn(`Session summary generation failed: ${message}`);
-            },
-          },
-          // 摘要是机械任务，关闭思考模式以缩短延迟。
-          { thinking: "disabled" }
+      // 成功回答后只做本地占位：标题立即可用，卡片以待更新状态保存并退出
+      // 召回；真正的结构化摘要延迟到退出会话时，覆盖完整多轮上下文。
+      const prepareSessionMemory = (finalContent: string) => {
+        const current =
+          sessionsRef.current.find(
+            (item) => item.id === sessionRef.current.id
+          ) ?? sessionRef.current;
+        const existing = memoryCardsRef.current.find(
+          (card) => card.sessionId === current.id
         );
+        const enabled = settingsRef.current.memoryEnabled;
+        const summaryPending = enabled && !existing?.userEdited;
+        const localTitle = truncateUnicode(
+          (
+            current.initialQuery ??
+            (current.sources.length === 0
+              ? current.messages.find((message) => message.role === "user")
+                  ?.content
+              : current.sources[0]?.text) ??
+            current.summary ??
+            "解读会话"
+          )
+            .replace(/\s+/g, " ")
+            .trim(),
+          60
+        );
+        const updated = {
+          ...current,
+          summary: current.summary ?? localTitle,
+          summaryPending,
+        };
+        sessionRef.current = updated;
+        setSessions((sessions) =>
+          sessions.map((item) => (item.id === current.id ? updated : item))
+        );
+        if (!summaryPending) return;
+        const fallback = buildFallbackMemorySummary(
+          updated,
+          updated.summary ?? localTitle,
+          finalContent
+        );
+        const card = fallback
+          ? buildMemoryCard(updated, fallback, existing)
+          : null;
+        if (card) {
+          void commitMemoryCard({ ...card, refreshPending: true }, true);
+        }
+      };
+
+      const markMemoriesUsed = () => {
+        if (!settingsRef.current.memoryEnabled) return;
+        for (const recalled of memorySnapshot.cards) {
+          const current = memoryCardsRef.current.find(
+            (card) => card.sessionId === recalled.sessionId
+          );
+          if (current) {
+            void commitMemoryCard({ ...current, lastUsedAt: Date.now() }, true);
+          }
+        }
       };
 
       /**
@@ -1494,7 +1938,8 @@ export function usePersistence({
                 );
               }
               finishStreaming();
-              maybeGenerateSummary(content);
+              markMemoriesUsed();
+              prepareSessionMemory(content);
               return;
             }
 
@@ -1657,7 +2102,7 @@ export function usePersistence({
       // Start the loop. Aborting the original messageId also cancels any round.
       runAgentLoop();
     },
-    [streaming, toolSummary, setSessions]
+    [streaming, toolSummary, setSessions, commitMemoryCard]
   );
 
   const startSessionFromStashes = useCallback(
@@ -1666,9 +2111,15 @@ export function usePersistence({
       sources: StashItem[],
       action: SessionAction = "explain",
       anchor?: { fileHash: string; fileName: string },
-      userImages?: Uint8Array[]
+      userImages?: Uint8Array[],
+      options?: StartSessionOptions
     ) => {
-      const session = createSession(sources, prompt, action, anchor);
+      const created = createSession(sources, prompt, action, anchor);
+      const session: InterpretationSession = {
+        ...created,
+        summary: options?.initialSummary,
+        initialQuery: options?.initialQuery,
+      };
       // 用户图片：流启动前同步登记（key 为 session id），agent loop 启动时
       // 落盘并回填引用——见 pendingUserImagesRef 注释。
       if (userImages?.length) {
@@ -1836,7 +2287,10 @@ export function usePersistence({
       const { sessionId } = startSessionFromStashes(
         enrichedPrompt,
         visibleStashes,
-        "custom"
+        "custom",
+        undefined,
+        undefined,
+        { initialQuery: prompt }
       );
 
       // Persistence of the session and its PDF references is handled by the
@@ -2004,6 +2458,30 @@ export function usePersistence({
         pendingUserImagesRef.current.set(sessionId, usableImages);
       }
 
+      const existingMemory = memoryCardsRef.current.find(
+        (card) => card.sessionId === sessionId
+      );
+      if (
+        settingsRef.current.memoryEnabled &&
+        existingMemory &&
+        !existingMemory.userEdited
+      ) {
+        const queries = [
+          ...existingMemory.queries.filter(
+            (query) => query !== effectivePrompt
+          ),
+          effectivePrompt.slice(0, 300),
+        ].slice(-5);
+        void commitMemoryCard(
+          {
+            ...existingMemory,
+            queries,
+            updatedAt: Date.now(),
+          },
+          true
+        );
+      }
+
       setSessions((prev) => {
         // Guard against the session having been removed since we read the ref.
         if (!prev.some((s) => s.id === sessionId)) return prev;
@@ -2014,7 +2492,7 @@ export function usePersistence({
         runSessionStream(streamingSession, streamingSession.streamingMessageId);
       }
     },
-    [runSessionStream, filterUserImages, setSessions]
+    [runSessionStream, filterUserImages, setSessions, commitMemoryCard]
   );
 
   const handleInterruptSession = useCallback(
@@ -2090,6 +2568,7 @@ export function usePersistence({
           } catch (err) {
             error(`deleteSessionOnDisk failed: ${err}`);
           }
+          void handleDeleteMemory(sessionId).catch(() => undefined);
         }
       }
       setAnnotationsByHash((prev) => {
@@ -2107,6 +2586,7 @@ export function usePersistence({
       setAnnotationsByHash,
       deleteQueuedSession,
       setSessions,
+      handleDeleteMemory,
     ]
   );
 
@@ -2131,6 +2611,7 @@ export function usePersistence({
       } catch (err) {
         error(`deleteSessionOnDisk failed: ${err}`);
       }
+      void handleDeleteMemory(sessionId).catch(() => undefined);
       setAnnotationsByHash((prev) => {
         const next: Record<string, Annotation[]> = {};
         for (const [hash, list] of Object.entries(prev)) {
@@ -2145,6 +2626,7 @@ export function usePersistence({
       setAnnotationsByHash,
       deleteQueuedSession,
       setSessions,
+      handleDeleteMemory,
     ]
   );
 
@@ -2158,19 +2640,42 @@ export function usePersistence({
       const firstUser = session.messages.find((m) => m.role === "user");
       if (!firstUser) return null;
 
+      const existingMemory = memoryCardsRef.current.find(
+        (card) => card.sessionId === sessionId
+      );
       const { sessionId: newSessionId } = startSessionFromStashes(
         firstUser.content,
         session.sources,
-        session.action ?? "explain"
+        session.action ?? "explain",
+        undefined,
+        undefined,
+        {
+          initialSummary: session.summary,
+          initialQuery: session.initialQuery,
+        }
       );
 
-      setSessions((prev) => {
-        const removed = deleteSession(prev, sessionId);
-        if (!session.summary) return removed;
-        return removed.map((s) =>
-          s.id === newSessionId ? { ...s, summary: session.summary } : s
-        );
-      });
+      if (existingMemory) {
+        const migrated: MemoryCard = {
+          ...existingMemory,
+          id: newSessionId,
+          sessionId: newSessionId,
+          updatedAt: Date.now(),
+          refreshPending: !existingMemory.userEdited,
+        };
+        setMemoryCards((cards) => [
+          ...cards.filter((card) => card.sessionId !== sessionId),
+          migrated,
+        ]);
+        void enqueueMemoryTask(async () => {
+          try {
+            await rekeyMemory(sessionId, newSessionId);
+          } catch (err) {
+            error(`Failed to migrate memory: ${err}`);
+          }
+        });
+      }
+      setSessions((prev) => deleteSession(prev, sessionId));
       void deleteQueuedSession(sessionId);
       setAnnotationsByHash((prev) => {
         const next: Record<string, Annotation[]> = {};
@@ -2189,7 +2694,47 @@ export function usePersistence({
       setAnnotationsByHash,
       deleteQueuedSession,
       setSessions,
+      setMemoryCards,
+      enqueueMemoryTask,
     ]
+  );
+
+  const handleRetryMemory = useCallback(
+    async (sessionId: string) => {
+      if (!settingsRef.current.memoryEnabled) {
+        throw new Error("Memory is disabled");
+      }
+      const card = memoryCardsRef.current.find(
+        (item) => item.sessionId === sessionId
+      );
+      if (!card?.refreshPending || card.userEdited) return;
+      let session = sessionsRef.current.find((item) => item.id === sessionId);
+      if (!session) {
+        session = (await loadSession(sessionId)) ?? undefined;
+        if (session) {
+          const loaded = session;
+          setSessions((sessions) =>
+            sessions.some((item) => item.id === sessionId)
+              ? sessions
+              : [...sessions, loaded]
+          );
+        }
+      }
+      const answer = session
+        ? [...session.messages]
+            .reverse()
+            .find(
+              (message) =>
+                message.role === "assistant" &&
+                !message.error &&
+                message.content.trim()
+            )?.content
+        : undefined;
+      if (!session || !answer) throw new Error("No successful answer to retry");
+      const regenerated = await requestSessionSummary(session, answer);
+      if (!regenerated) throw new Error("Memory regeneration failed");
+    },
+    [requestSessionSummary, setSessions]
   );
 
   // When a tab is closed, abort its streaming sessions but KEEP the sessions
@@ -2253,11 +2798,19 @@ export function usePersistence({
       handleSelectionAction,
       handleFollowUp,
       handleInterruptSession,
+      handleSessionExit,
       handleSessionUpdate,
       handleAnnotationUpdate,
       handleAnnotationDelete,
       handleDeleteSession,
       handleReinterpretSession,
+      memoryCards,
+      memoryLoadFailed,
+      handleEditMemory,
+      handleDeleteMemory,
+      handleClearMemory,
+      handleRetryMemory,
+      syncMemoryEnabled,
       handleUpdateStash,
       findSessionIdByAnnotationId,
       abortSessionsForTab,
@@ -2284,11 +2837,19 @@ export function usePersistence({
       handleSelectionAction,
       handleFollowUp,
       handleInterruptSession,
+      handleSessionExit,
       handleSessionUpdate,
       handleAnnotationUpdate,
       handleAnnotationDelete,
       handleDeleteSession,
       handleReinterpretSession,
+      memoryCards,
+      memoryLoadFailed,
+      handleEditMemory,
+      handleDeleteMemory,
+      handleClearMemory,
+      handleRetryMemory,
+      syncMemoryEnabled,
       handleUpdateStash,
       findSessionIdByAnnotationId,
       abortSessionsForTab,
