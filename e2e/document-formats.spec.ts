@@ -110,7 +110,8 @@ test.describe("Markdown document", () => {
         alignmentBaseline: getComputedStyle(element).alignmentBaseline,
       };
     });
-    expect(textLayout.centerX).toBeCloseTo(100, 0);
+    // getBBox 受平台字体度量影响，居中锚点允许半像素误差。
+    expect(Math.abs(textLayout.centerX - 100)).toBeLessThanOrEqual(0.5);
     expect(textLayout.alignmentBaseline).toBe("middle");
 
     await page.getByLabel("搜索（Ctrl/Cmd+F）").click();
