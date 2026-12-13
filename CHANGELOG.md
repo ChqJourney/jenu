@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
 ### Fixed
 
 - 修复 Windows 外链经 `cmd /c start` 注入命令的风险：URL 先解析规范化，Windows 改用 ShellExecuteExW 打开。
