@@ -54,7 +54,8 @@ export interface CitationNavigation {
   verified: boolean;
 }
 
-const MARKER_PATTERN = /\[\[cite:([A-Za-z0-9_-]+)\]\]/g;
+export const CITATION_MARKER_SOURCE = String.raw`(?<!\[)(?:\[\[cite:([A-Za-z0-9_-]+)\]\]|\[cite:([A-Za-z0-9_-]+)\])(?!\])`;
+const MARKER_PATTERN = new RegExp(CITATION_MARKER_SOURCE, "g");
 
 export function createEvidenceId(): string {
   return `src-${crypto.randomUUID()}`;
@@ -78,9 +79,10 @@ export function extractCitationRefs(content: string): CitationRef[] {
   const refs: CitationRef[] = [];
   const seen = new Set<string>();
   for (const match of content.matchAll(MARKER_PATTERN)) {
-    if (seen.has(match[1])) continue;
-    seen.add(match[1]);
-    refs.push({ evidenceId: match[1] });
+    const evidenceId = match[1] ?? match[2];
+    if (seen.has(evidenceId)) continue;
+    seen.add(evidenceId);
+    refs.push({ evidenceId });
   }
   return refs;
 }
@@ -127,7 +129,9 @@ export function validateMessageCitations(
   message: InterpretationMessage
 ): ValidatedCitation[] {
   const evidenceById = collectSessionEvidence(session);
-  const refs = message.citations ?? extractCitationRefs(message.content);
+  const extractedRefs = extractCitationRefs(message.content);
+  const refs =
+    extractedRefs.length > 0 ? extractedRefs : (message.citations ?? []);
   return refs.map((ref) => {
     const evidence = evidenceById.get(ref.evidenceId);
     const verified =

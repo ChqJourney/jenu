@@ -41,6 +41,21 @@ describe("MarkdownRenderer citations", () => {
     });
   });
 
+  it("accepts single-bracket markers without relaxing evidence validation", () => {
+    render(
+      <MarkdownRenderer
+        content="Requirement[cite:src-1] Missing[cite:src-missing]"
+        citations={citations}
+        onCitationClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveClass("verified");
+    expect(
+      screen.getByRole("link", { name: "[cite:src-missing]" })
+    ).toHaveClass("invalid");
+  });
+
   it("makes explicit page and clause text clickable as unverified navigation", () => {
     const onCitationClick = vi.fn();
     render(

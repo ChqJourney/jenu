@@ -438,7 +438,7 @@
       "requestFailed": "Request failed. Please try again later.",
       "streamReadError": "Unable to read the model response stream. Please try again."
     },
-    "citationSystemAddendum": "When citing document facts, append [[cite:SOURCE_ID]] immediately after the relevant statement. Use only source IDs explicitly supplied in user excerpts or tool results; never invent a source ID.",
+    "citationSystemAddendum": "When citing document facts, append [[cite:SOURCE_ID]] immediately after the relevant statement. Use only source IDs explicitly supplied in user excerpts or tool results; never invent a source ID. Citation markers must use exact double brackets, for example [[cite:src-abc123]]; never write [cite:src-abc123], Markdown links, or HTML tags for citations. Use standard Markdown and line breaks for the response; do not output HTML tags such as <br> or <br/>.",
     "pageNumberingAddendum": "Location rules: PDF page numbers mean 1-based physical page indices, not printed page labels; use Page/page values returned by tools verbatim and do not infer conversions. Markdown and DOCX have no stable page numbers: cite their section, blockId, or returned location description instead of inventing pages. When printed and physical PDF pages must both be given, write 'printed page 96 (PDF page 100)'.",
     "prompts": {
       "explain": "The following excerpt comes from the professional document \"{{fileName}}\", {{location}} (source ID: {{evidenceId}}). Explain the excerpt in accessible {{targetLanguage}}, describing its key ideas, significance, relationship to the surrounding context, and any additional information needed to understand it:\n\n{{text}}",

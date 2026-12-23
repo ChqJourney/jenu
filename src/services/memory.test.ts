@@ -118,7 +118,7 @@ describe("memory cards", () => {
     const fallback = buildFallbackMemorySummary(
       session,
       "正常温升测试",
-      "## 测量方法\n**布置热电偶**并等待稳定。[[cite:source-1]]"
+      "## 测量方法\n**布置热电偶**并等待稳定。[[cite:source-1]][cite:source-2]"
     );
     expect(fallback).toEqual({
       title: "正常温升测试",

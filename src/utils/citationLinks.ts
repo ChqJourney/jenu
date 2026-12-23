@@ -1,7 +1,8 @@
-import type {
-  PdfReference,
-  PdfReferenceKind,
-  ValidatedCitation,
+import {
+  CITATION_MARKER_SOURCE,
+  type PdfReference,
+  type PdfReferenceKind,
+  type ValidatedCitation,
 } from "../services/citations";
 
 export interface CitationTextNode {
@@ -30,7 +31,7 @@ const REFERENCE_ID = String.raw`(?:[A-Z](?:\.\d+)+|\d+(?:\.\d+)*)(?:[A-Z])?`;
 const COMPOUND_PAGE_PATTERN =
   /(?:印刷\s*)?第\s*(\d{1,5})\s*页\s*[（(]\s*PDF\s*第\s*(\d{1,5})\s*页\s*[）)]|\bPage\s+(\d{1,5})\s*\(\s*PDF\s+page\s+(\d{1,5})\s*\)/i;
 const TOKEN_PATTERN = new RegExp(
-  String.raw`(?:印刷\s*)?第\s*\d{1,5}\s*页\s*[（(]\s*PDF\s*第\s*\d{1,5}\s*页\s*[）)]|\bPage\s+\d{1,5}\s*\(\s*PDF\s+page\s+\d{1,5}\s*\)|\bPDF\s*第\s*\d{1,5}\s*页|\bPDF\s+page\s+\d{1,5}|印刷\s*第\s*[A-Za-z0-9.-]{1,20}\s*页|印刷页\s*[A-Za-z0-9.-]{1,20}|\bprinted\s+page\s+[A-Za-z0-9.-]{1,20}|\[\[cite:([A-Za-z0-9_-]+)\]\]|第\s*\d{1,5}\s*页|\bpp?\.\s*\d{1,5}(?:\s*[-–]\s*\d{1,5})?|(?:\b(?:Clause|Section)\s+${REFERENCE_ID}|第\s*${REFERENCE_ID}\s*条|\bTable\s+${REFERENCE_ID}|表\s*${REFERENCE_ID}|\b(?:Figure|Fig\.)\s*${REFERENCE_ID}|图\s*${REFERENCE_ID})`,
+  String.raw`(?:印刷\s*)?第\s*\d{1,5}\s*页\s*[（(]\s*PDF\s*第\s*\d{1,5}\s*页\s*[）)]|\bPage\s+\d{1,5}\s*\(\s*PDF\s+page\s+\d{1,5}\s*\)|\bPDF\s*第\s*\d{1,5}\s*页|\bPDF\s+page\s+\d{1,5}|印刷\s*第\s*[A-Za-z0-9.-]{1,20}\s*页|印刷页\s*[A-Za-z0-9.-]{1,20}|\bprinted\s+page\s+[A-Za-z0-9.-]{1,20}|${CITATION_MARKER_SOURCE}|第\s*\d{1,5}\s*页|\bpp?\.\s*\d{1,5}(?:\s*[-–]\s*\d{1,5})?|(?:\b(?:Clause|Section)\s+${REFERENCE_ID}|第\s*${REFERENCE_ID}\s*条|\bTable\s+${REFERENCE_ID}|表\s*${REFERENCE_ID}|\b(?:Figure|Fig\.)\s*${REFERENCE_ID}|图\s*${REFERENCE_ID})`,
   "gi"
 );
 const SKIPPED_TAGS = new Set([
@@ -112,7 +113,7 @@ export function citationTextNodes(
     const index = match.index ?? 0;
     if (index > lastIndex) nodes.push(text(value.slice(lastIndex, index)));
     const label = match[0];
-    const evidenceId = match[1];
+    const evidenceId = match[1] ?? match[2];
     if (evidenceId) {
       const citationIndex = citations.findIndex(
         (citation) => citation.evidenceId === evidenceId

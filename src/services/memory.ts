@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { InterpretationSession } from "./sessions";
+import { stripCitationMarkers } from "./citations";
 import {
   extractStandardRefs,
   normalizeStandardIdentifier,
@@ -190,8 +191,7 @@ export function buildFallbackMemorySummary(
   finalContent: string
 ): MemorySummary | null {
   const takeaway = truncateUnicode(
-    finalContent
-      .replace(/\[\[cite:[A-Za-z0-9_-]+\]\]/g, "")
+    stripCitationMarkers(finalContent)
       .replace(/^#{1,6}\s+/gm, "")
       .replace(/^\s*>\s?/gm, "")
       .replace(/\*\*/g, "")

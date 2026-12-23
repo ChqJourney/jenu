@@ -438,7 +438,7 @@
       "requestFailed": "请求失败，请稍后重试。",
       "streamReadError": "无法读取模型响应流，请重试。"
     },
-    "citationSystemAddendum": "回答中引用文档事实时，必须在对应论述后添加来源标记 [[cite:来源ID]]。只能使用用户片段或工具结果中明确提供的来源 ID，不得编造；不要输出虚构的来源 ID。",
+    "citationSystemAddendum": "回答中引用文档事实时，必须在对应论述后添加来源标记 [[cite:来源ID]]。只能使用用户片段或工具结果中明确提供的来源 ID，不得编造；不要输出虚构的来源 ID。引用标记必须逐字使用双方括号，例如 [[cite:src-abc123]]；禁止写成 [cite:src-abc123]、Markdown 链接或 HTML 标签。正文使用标准 Markdown 和换行，不要输出 <br>、<br/> 等 HTML 标签。",
     "pageNumberingAddendum": "位置引用规则：PDF 页码默认指从 1 开始的物理页序号，而不是页面顶部或底部印刷的页码，必须原样使用工具返回的 Page/page，不得自行推测印刷页换算。Markdown 和 DOCX 没有稳定页码，引用时应使用工具返回的章节、blockId 或位置描述，不得虚构页码。确需区分 PDF 印刷页与物理页时，必须明确写成“印刷第 96 页（PDF 第 100 页）”。",
     "prompts": {
       "explain": "以下片段摘自专业文档《{{fileName}}》{{location}}，来源 ID：{{evidenceId}}。请用通俗易懂的{{targetLanguage}}解读该片段，说明其核心内容、意义、与上下文的关系，并指出理解它所需的其他信息：\n\n{{text}}",

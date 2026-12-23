@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evidenceFromStash,
+  extractCitationRefs,
   stripCitationMarkers,
   validateMessageCitations,
   type SourceEvidence,
@@ -115,5 +116,41 @@ describe("citations", () => {
     session.messages.push(message);
     expect(validateMessageCitations(session, message)).toHaveLength(1);
     expect(stripCitationMarkers(`要求${sourceMarker}。`)).toBe("要求。");
+  });
+
+  it("accepts single-bracket markers and rejects mismatched brackets", () => {
+    expect(
+      extractCitationRefs("A[cite:src-a] B[[cite:src-b]] C[cite:src-a]")
+    ).toEqual([{ evidenceId: "src-a" }, { evidenceId: "src-b" }]);
+    expect(stripCitationMarkers("要求[cite:src-a]。")).toBe("要求。");
+    expect(extractCitationRefs("[[cite:src-a] [cite:src-a]]")).toEqual([]);
+  });
+
+  it("re-extracts persisted messages with legacy single-bracket markers", () => {
+    const session = createSession([source], "question");
+    const message = assistant(`Requirement[cite:stash-${source.id}]`);
+    message.citations = [];
+    session.messages.push(message);
+
+    const citations = validateMessageCitations(session, message);
+    expect(citations).toHaveLength(1);
+    expect(citations[0].status).toBe("verified");
+  });
+
+  it("recovers mixed-format markers omitted from persisted citations", () => {
+    const session = createSession([source], "question");
+    const message = assistant(`${sourceMarker}[cite:src-fabricated]`);
+    message.citations = [{ evidenceId: `stash-${source.id}` }];
+    session.messages.push(message);
+
+    const citations = validateMessageCitations(session, message);
+    expect(citations.map((citation) => citation.evidenceId)).toEqual([
+      `stash-${source.id}`,
+      "src-fabricated",
+    ]);
+    expect(citations.map((citation) => citation.status)).toEqual([
+      "verified",
+      "invalid",
+    ]);
   });
 });
