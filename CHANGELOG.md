@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-26
+
 ### Changed
 
 - 按各平台官方文档更新模型预设：新增 Kimi K3.1 Pro、Qwen4-Max、Qwen3.8-Flash、GLM-5.4、Doubao Seed 2.2 Turbo / Evolving 与 OpenRouter 新型号，补充 MiMo UltraSpeed 和百炼 DeepSeek V4.1 Flash 1214；移除即将下线的 Kimi K2.6，旧配置自动迁移到平台新默认模型。
