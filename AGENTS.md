@@ -29,12 +29,12 @@
 - 翻译生成可拖动 / 隐藏 / 删除的浮层批注。
 - 解读生成蓝色标记（生成中带呼吸态），点击标记打开 InterpretPopup 内联展示解读结果（流式/错误态、原文折叠、查看解读/重新解读/删除）；发起解读 / 自定义解读发送 / 重新解读后右侧面板直接进入新会话 chatbox 观看流式输出（`expandSessionRequest`，与自由提问一致）；右侧面板展示可点击跳转的解读记录（页码+类型徽章+LLM 一句话摘要，支持「当前文档/所有已打开 Tab/全部文档」范围下拉、排序下拉（最近活动/创建时间/按页码，按页码仅当前文档范围可选，选择持久化到 settings）与面板内删除会话），支持多轮追问。
 - 自定义解读：把多个暂存片段一次性发给 LLM。暂存区按钮常驻显示片段数量并直达弹窗；解读要求弹窗内置可勾选片段清单（默认全选）与解读方式预设下拉（选中即把预定义 prompt 填入输入框，可继续编辑，手动编辑后回到「自由提问」，模板文案在 locales 的 `customInterpret.presets.*` 段），仅能通过「取消」/「发送」关闭；暂存不落盘为有意设计。
-- 无选区自由提问：解读记录 tab 列表态底部常驻提问输入框（Enter 发送，无打开 PDF 时禁用），创建 `action: "custom"` + 空 `sources` 的会话并直接切入 chatbox 流式输出；会话经 `anchorFileHash`/`anchorFileName`（创建时 focused tab 快照）锚定到当前文档——归属过滤（`sessionBelongsToHashes`）、sessionIds 持久化反查、列表「提问」徽章与来源行回退都认锚点；Agent Tools 门控天然放行（action 为 custom）。system prompt 走专用模板（`llm.askWithToolsPrompt` / `llm.askNoToolsPrompt`，按 toolsEnabled 分流）：开启时引导模型主动 `list_open_documents` / `search_in_document` 查证当前文档，关闭时声明无法访问文档并引导用户开启；tools 关闭时提问框下方还有一行 UI 提示（`chat.askToolsHint`）。
+- 无选区自由提问：解读记录 tab 列表态底部常驻提问输入框（Enter 发送，无打开 PDF 时禁用），创建 `action: "custom"` + 空 `sources` 的会话并直接切入 chatbox 流式输出；会话经 `anchorFileHash`/`anchorFileName`（创建时 focused tab 快照）锚定到当前文档——归属过滤（`sessionBelongsToHashes`）、sessionIds 持久化反查、列表「提问」徽章与来源行回退都认锚点；Agent Tools 门控天然放行（action 为 custom）。system prompt 走专用模板（`llm.askWithToolsPrompt` / `llm.askNoToolsPrompt`，按 toolsEnabled 分流）并追加 `llm.documentAnchorAddendum` 明确锚点文件名与 hash：开启时引导模型主动 `list_open_documents` / `search_in_document` 查证当前文档，关闭时声明无法访问文档并引导用户开启；tools 关闭时提问框下方还有一行 UI 提示（`chat.askToolsHint`）。
 - 提问 / 追问图片附件：仅当前平台模型 `modelSupportsVision()` 为 true 时提问框（AskInput）与追问框（FollowUpInput）显示图片入口（`visionCapable` prop，App 层计算）；支持系统对话框选择（png/jpg/jpeg/webp/gif/bmp，经后端 `choose_user_image_paths` 授权后由 `read_user_image` 读字节）与剪贴板粘贴截图，最多 3 张，缩略图可单张删除，允许只发图（空文本用 `chat.askImageOnly` 兜底 prompt）。图片统一 canvas 转码 JPEG（铺白底、最长边 2048、quality 0.85，与截图工具参数一致），经 `save_session_image` 落盘 sessions 目录，user 消息持久化 `images` 文件名引用；发送时 `buildApiMessages` 的 userImageSpots 异步读盘把 content 改写为 parts（`hydrateUserImages`，图片只能出现在 user 消息），追问/重载同样回放；chatbox 中 user 消息渲染缩略图组（MessageImages，点击打开大图预览，支持 Escape / 点击遮罩 / 关闭按钮退出），分享导出以 `share.imagesLine` 占位行标注数量。
 - 批注和解读记录按 PDF 文件 SHA-256 hash 持久化到本地 AppData。
 - 打印（工具栏按钮 / Ctrl/Cmd+P）：弹窗可选页码范围（全部 / 当前页 / 自定义范围）与上纸内容（翻译批注、批注，均可独立勾选，默认都开）；生成带批注贴图的新 PDF（优先矢量直绘保留原页面，pdf-lib 解析失败、源文件加密（pdf-lib 无解密能力，重存会带出密文与 /Encrypt 尾条款）或内容对象丢失时自动降级为 pdfjs 整页栅格化，保证任何能打开的 PDF 都能正确打印；批注按屏幕浮层样式与位置 canvas 光栅化贴入，含用户拖动过的位置），用平台指定阅读器打开打印（macOS 预览 / Windows Edge，刻意不走系统默认 PDF 关联——若默认阅读器是本应用自身会回环成新 tab），也可导出带批注的 PDF 文件。
 - 解读 / 自定义解读会话可分享：会话头部「分享」下拉支持复制结构化 Markdown 到剪贴板或导出 .md 文件（原文片段以引用块 + 来源行展示，有来源时跳过模板 prompt、无来源的自由提问会话保留首条提问，tool 消息 / 思考内容一律跳过，见 `services/share.ts`）。
-- 回答引用可追溯：用户选区与 PDF 工具结果生成程序分配的 `SourceEvidence`（`services/citations.ts`），提示词要求模型以 `[[cite:evidenceId]]` 引用，解析层兼容模型偶发输出的 `[cite:evidenceId]`；最终 assistant 消息持久化 `citations`，工具消息持久化 `evidence`。`MarkdownRenderer` 将有效证据显示为「已验证引用」并支持 fileHash + page + pdfY 精确跳转（含跨 Tab / 分屏 / 休眠唤醒）；普通页码、Clause/Section、Table/Figure（含中文表/图与 Annex 编号）显示为未验证导航，经 `services/pdfReferences.ts` 的按文件缓存标题索引定位——跨 text item 合并标题、过滤目录、重复编号弹候选、旋转页使用完整坐标转换；无文本层明确降级，不与无匹配混淆。页码默认按 PDF 物理页解析，`印刷页（PDF 页）`复合引用以 PDF 页为准，显式印刷页经 PageLabels 换算，重复标签提供候选。未知或伪造 ID 为无效引用，不算验证通过。分享导出保留已验证来源并剥离内部引用标记。
+- 回答引用可追溯：用户选区与 PDF 工具结果生成程序分配的 `SourceEvidence`（`services/citations.ts`），提示词要求模型以 `[[cite:evidenceId]]` 引用，解析层兼容模型偶发输出的 `[cite:evidenceId]`；最终 assistant 消息持久化 `citations`，工具消息持久化 `evidence`。`MarkdownRenderer` 将有效证据显示为「已验证引用」并支持 fileHash + page + pdfY 精确跳转（含跨 Tab / 分屏 / 休眠唤醒）；普通页码、Clause/Section、Table/Figure（含中文表/图与 Annex 编号）显示为未验证导航，经 `services/pdfReferences.ts` 的按文件缓存标题索引定位——跨 text item 合并标题、过滤目录、重复编号弹候选、旋转页使用完整坐标转换；无文本层明确降级，不与无匹配混淆。页码默认按 PDF 物理页解析，`印刷页（PDF 页）`复合引用以 PDF 页为准，显式印刷页经 PageLabels 换算，重复标签提供候选。未知、伪造或 fileHash 不在会话锚点与来源集合内的 ID 为无效引用，不算验证通过。分享导出保留已验证来源并剥离内部引用标记。
 - 轻量相关解读记忆（默认关闭）：成功回答后仅生成本地临时标题和待更新占位卡，退出会话时异步生成结构化 `MemoryCard`；关闭程序只保留 pending，启动时不静默补请求。本地按标准身份 / 版本 / 结构编号 / 主题确定性检索，最多注入 2 条且完整记忆块不超过 600 个 Unicode 字符；同一 Agent loop 使用固定快照，历史理解不作为原文事实依据。设置「记忆设置」页支持搜索、编辑、单删、两段式清空、500 条容量提示、待更新重试与原会话入口；重新解读迁移卡片，用户编辑字段锁定，删除会话同步删卡。实现集中在 `services/memory.ts`、`standardIdentifiers.ts`、`memoryRetrieval.ts` 与后端 `memory.rs`。
 - 完整持久化数据备份：设置「系统设置」页可导出 / 恢复 ZIP（`services/backup.ts` + 后端 `backup.rs`），包含 annotations、会话及图片、settings（强制清空 apiKey）、recent_files、memory.json；不含 PDF 原件、API Key、日志、词典、打印临时文件与有意不落盘的暂存片段。导出前 flush 防抖写入，流式中禁用；manifest 记录格式版本 / 文件大小 / SHA-256，恢复经路径白名单、JSON / 校验和检查、staging + rollback 替换，先生成恢复前备份，成功后重启。ZIP 未加密，UI 明示妥善保管。
 - 最近文件下拉面板：置顶常用标准、按文件名/路径搜索、显示目录/相对时间/上次读到的页码、失效文件置灰、单条移除与两段式清空、从列表直接在分屏打开对照（快捷键 Ctrl/Cmd+Shift+O 开合面板）。
@@ -423,8 +423,8 @@ LLM 流量已整体改为 **Rust 后端代理**（`src-tauri/src/llm_proxy.rs`�
 - Prompt 模板（`buildSelectionPrompt` 翻译/解读、`buildCustomInterpretPrompt` 自定义解读、`buildSystemPrompt`）仍在 `services/llm.ts`，已 i18n 化（走 `i18n.t`，模板文案在 locales JSON）；均接收 `targetLanguage` 参数。所有会话统一追加 `llm.pageNumberingAddendum`，规定页码默认为 PDF 从 1 开始的物理页序号、禁止自行推测印刷页换算。启用 Agent Tools 时 system prompt 追加 `llm.toolsSystemAddendum` 工具使用引导段（与用户可编辑 system prompt 解耦）；有选区证据或工具可用时另追加 `llm.citationSystemAddendum`，要求只用程序分配的来源 ID 输出 `[[cite:...]]`。
 - 用户可见的 LLM 错误文案统一由 `services/llmError.ts` 的 `llmErrorToMessage()` 产出（配置向导 / 设置页 / 解读 / 翻译共用同一份友好中文，文案在 locales 的 `llm.error.*` 段）；后端原始报错（常为英文）只经 `services/logs.ts` 写日志，不进 UI。新增 LlmError kind 时需同步 `llmError.ts` 与两边 locales。
 - LLM 配置与目标语言通过 `services/settings.ts` 持久化到后端 AppData；首次启动时会从旧的 `localStorage` 键 `standardread-llm-config` 迁移一次。
-- 平台预设集中在 `src/data/platformPresets.ts`（9 个：`deepseek` / `kimi` / `xiaomimimo` / `bailian` / `glm` / `volcengine` / `openrouter` / `openai` / `custom`，含 `supportsTools` / `supportsThinking` / `supportsVision` / `contextWindow` / `apiKeyHelpUrl` 等字段）；`PlatformId` 联合类型就在本文件定义，`services/settings.ts` re-export。`supportsVision` 为模型级标记（视觉能力），按各平台官方文档逐型号标记（2026-10 核对：deepseek-flash、kimi-k3/k2.6、mimo-v2.6 全系、qwen3.7-plus/qwen3.8-max、glm-5.3-flash/glm-4.6v、doubao-seed-2.1 全系、gpt-5.6 全系及 openrouter 收录型号均为视觉模型），决定 agent loop 是否注入页面截图工具；判定走 `modelSupportsVision()`。默认平台 `deepseek`、默认模型 `deepseek-flash`，默认目标语言为 `中文`。
-- 平台特例参数：thinking=enabled 时 `build_request_body` 统一附带 `reasoning_effort: "high"`；GLM-5.3 系列 thinking 只接受 `enabled`，后端对 `glm-5.3*` 模型的 disabled 请求静默省略 thinking 参数（`llm_proxy.rs`），避免翻译/摘要等强制 disabled 链路被平台拒绝。
+- 平台预设集中在 `src/data/platformPresets.ts`（9 个：`deepseek` / `kimi` / `xiaomimimo` / `bailian` / `glm` / `volcengine` / `openrouter` / `openai` / `custom`，含 `supportsTools` / `supportsThinking` / `supportsVision` / `contextWindow` / `apiKeyHelpUrl` 等字段）；`PlatformId` 联合类型就在本文件定义，`services/settings.ts` re-export。`supportsVision` 为模型级标记（视觉能力），按各平台官方文档逐型号标记（2026-12 核对：deepseek-flash、kimi-k3.1/k3、mimo-v2.6 全系、qwen4-max/qwen3.7-plus/qwen3.8-max/qwen3.8-flash/deepseek-v4.1-flash-1214、glm-5.4/glm-5.3-flash/glm-4.6v、doubao-seed-2.1/2.2/evolving、gpt-5.6 全系及 openrouter 收录型号均为视觉模型），决定 agent loop 是否注入页面截图工具；判定走 `modelSupportsVision()`。默认平台 `deepseek`、默认模型 `deepseek-flash`，默认目标语言为 `中文`。
+- 平台特例参数：thinking=enabled 时 `build_request_body` 统一附带 `reasoning_effort: "high"`；GLM-5.3 / 5.4 与 Kimi K3.1 / K3.2 的思考模式不能关闭，后端对 `glm-5.3*`、`glm-5.4*`、`kimi-k3.1*` 及含 `kimi-k3.2` 的模型 ID（含 OpenRouter 前缀）的 disabled 请求静默省略 thinking 参数（`llm_proxy.rs`），避免翻译/摘要等强制 disabled 链路被平台拒绝。
 
 ### 6.4 核心状态流
 
@@ -486,7 +486,7 @@ SettingsModal.tsx
 runSessionStream（usePersistence.ts）
 ├── pdfToolsEnabled = agentToolsEnabled && preset.supportsTools && action ∈ {explain, custom}
 ├── webSearchEnabled = settings.webSearchEnabled && preset.supportsTools && action ∈ {explain, custom}（独立开关）
-├── toolsEnabled = pdfToolsEnabled || webSearchEnabled；若启用：beginToolSession() 创建瞬态 ToolSession（finally 中 dispose）
+├── toolsEnabled = pdfToolsEnabled || webSearchEnabled；若启用：beginToolSession(authorizedFileHashes) 按会话文档范围创建瞬态 ToolSession（finally 中 dispose）
 ├── 每轮 streamChatCompletion 可能返回 toolCall 事件（options 分别传 enableTools / enableWebSearch，后端据此组装工具集）
 │   └── onToolCall 更新最终 assistant 消息的 toolEvents（running）
 ├── 轮次结束有 toolCalls 且未达 maxToolRounds：
@@ -498,8 +498,8 @@ runSessionStream（usePersistence.ts）
 ```
 
 - PDF 文档实例为**瞬态**：每个 agent loop 内按需懒建 `PDFDocumentProxy`，loop 结束 `dispose` 销毁；不与 viewer 共享，避免切 tab 时生命周期耦合。
-- 授权边界：白名单由前端 `pdfToolsRegistry.ts` 执行，只保留当前打开 tab 的轻量元数据（`fileHash` / `fileName` / `filePath` / `format` / `numPages`），工具只服务登记在册的 hash；`getDocumentBytes` 优先复用 App 级 bytes 缓存，未命中时按格式回退 `read_pdf_bytes` / `read_document_bytes`。（后端 `StreamParams.authorized_file_hashes` 为保留字段，未启用。）
-- 工具消息（assistant-tool + tool result）会持久化到会话，追问时原样回放，并携带 `toolCalls` / `toolCallId` / `reasoningContent`；PDF 工具消息另携带 `evidence`，最终回答的 `citations` 只引用这些程序生成的证据或 session.sources，前端校验失败即无效，不能人工确认。
+- 授权边界：`pdfToolsRegistry.ts` 只保留当前打开 tab 的轻量元数据（`fileHash` / `fileName` / `filePath` / `format` / `numPages`）；每个 agent loop 再以 `sessionDocumentHashes`（锚点 + 来源）固定本轮 `authorizedFileHashes`，自由提问仅锚点文档、选区 / 自定义解读仅来源文档，无锚点旧会话冻结启动时已打开集合。`beginToolSession` 同时按会话集合与当前打开注册表校验，切 tab / 新开文档不会扩大进行中会话的权限；`getDocumentBytes` 优先复用 App 级 bytes 缓存，未命中时按格式回退 `read_pdf_bytes` / `read_document_bytes`。（后端 `StreamParams.authorized_file_hashes` 为保留字段，未启用。）
+- 工具消息（assistant-tool + tool result）会持久化到会话，追问时原样回放，并携带 `toolCalls` / `toolCallId` / `reasoningContent`；PDF 工具消息另携带 `evidence`，最终回答的 `citations` 只引用这些程序生成的证据或 session.sources，前端校验失败或证据 fileHash 不在会话文档集合内即无效，不能人工确认。
 - 页面截图工具 `screenshot_pdf_page`（仅视觉模型，`modelSupportsVision` 门控，经 `StreamParams.enableVision` 让后端注入 schema）：前端把页面渲染成 JPEG（≤144 DPI、最长边 2048px、铺白底、quality 0.85，支持 0-1 归一化区域裁剪、原点左上），先 `save_session_image` 落盘，tool 消息只持久化 `images` 文件名引用；图片以合成 user 消息（content parts：`llm.toolImageContext` 文本 + base64 data URL）发给模型——各平台视觉 API 都只允许 user 消息带图，且同一批 toolCalls 的全部 tool 响应必须紧跟 assistant 消息（DeepSeek 会校验 adjacency），因此合成图片消息一律插在该批 tool 响应的末尾。合成消息不落盘，追问/重载时由 `buildApiMessages` + `read_session_image` 从引用重建（文件缺失则跳过图片）；同参去重命中只复用文本、不重复注入图片；落盘失败降级为纯文本结果。后端 `ChatMessage.content` 为 untagged enum（string 或 parts 数组），图片 parts 原样透传。
 - 轮次上限：`settings.maxToolRounds`（默认 **20**，见 `settings.ts` 的 `DEFAULT_SETTINGS`；UI 输入范围 **5–200**，失焦与保存时校正边界）。
 - 联网工具 `web_search` / `web_fetch`：独立于「智能文档查阅」的开关 `settings.webSearchEnabled`（默认关闭），schema 由后端 `web_tools()` 在 `enable_web_search` 时注入（即使 `enable_tools=false`）；前端执行层 `services/webTools.ts` 经 `web_tools_search` / `web_tools_fetch` 命令走 DeepSeek Search/Fetch API（Key 固定取 deepseek 平台钥匙串条目，与当前聊天平台无关），结果截断（单条 content 4000 / 搜索整体 16000 / fetch 正文 12000 字符）后作为 tool 消息回喂；未配置 Key 或计费/限流等错误都转为引导性 result 文本，不中断会话。system prompt 按开关分别追加 `llm.toolsSystemAddendum`（PDF 工具）与 `llm.webSearchSystemAddendum`（联网工具）。
@@ -565,7 +565,7 @@ runSessionStream（usePersistence.ts）
 
 ### 8.2 E2E 测试
 
-- Playwright 启动 `npm run dev` 作为 webServer，访问 `http://localhost:1420`，共 17 个 spec：
+- Playwright 启动 `npm run dev` 作为 webServer，访问 `http://localhost:1420`，共 18 个 spec：
   - `app.spec.ts`：主布局、顶部最近文件入口、设置 Modal、面板显隐。
   - `memory.spec.ts`：记忆生成 / 编辑重载、相关与无关召回、跨标准隔离、关闭竞态、关闭后管理和 500 条容量。
   - `document-formats.spec.ts`：Markdown / DOCX 渲染、搜索、真实 DOM 选区解读、已验证引用块跳转与混合格式分屏；fixtures 由 `gen-sample-documents.mjs` 生成。
@@ -577,6 +577,7 @@ runSessionStream（usePersistence.ts）
   - `pdf-selection-translate.spec.ts`：选区翻译流程。
   - `pdf-interpret-stream.spec.ts`：发起解读后自动进入会话 chatbox 并流式输出回答。
   - `pdf-reference-navigation.spec.ts`：AI 回复中的条款 / Table / Figure 标题精确跳转、重复编号候选与旋转页定位；复合页码以 PDF 物理页为准，印刷页经 PageLabels 跳转（fixtures `sample-references.pdf` 由 `gen-sample-references-pdf.mjs` 生成）。
+  - `pdf-citation-tab-scope.spec.ts`：Tab1 自由提问流式期间切到 Tab2 后，工具仍只能读取锚点文档，越权证据失效；已验证与普通页码引用均跳回 Tab1。
   - `pdf-search.spec.ts`：全文搜索命中高亮并滚动到所在页、Enter / Shift+Enter 匹配间跳转、无匹配空态。
   - `pdf-link-preview.spec.ts`：条款链接悬停预览（悬停弹窗渲染目标页、移开自动关闭）。
   - `pdf-split-view.spec.ts`：并排对照（tab 栏按钮进入/退出分屏、拖拽 tab 到阅读区进入分屏、释放在阅读区外取消）。
@@ -647,7 +648,7 @@ runSessionStream（usePersistence.ts）
 - 授权与元数据在 `src/services/pdfToolsRegistry.ts`；`App.tsx` 通过 `syncOpenPdfs(tabs, getCachedBytes)` 同步当前打开 tab。修改注册表接口时需同步 `App.tsx` 调用点与 `pdfToolsRegistry.test.ts`。
 - Agent loop 在 `hooks/usePersistence.ts` 的 `runSessionStream`；修改轮次、去重、收尾逻辑时需同步 `usePersistence.test.tsx`。
 - UI 状态组件为 `components/ToolCallsIndicator.tsx`。
-- 相关 i18n key 在 `locales/zh-CN.json` / `en.json` 的 `tools.*`、`settings.webSearch*` 与 `llm.toolsSystemAddendum` / `llm.webSearchSystemAddendum` / `llm.citationSystemAddendum` 段，修改后需两边同步。
+- 相关 i18n key 在 `locales/zh-CN.json` / `en.json` 的 `tools.*`、`settings.webSearch*` 与 `llm.toolsSystemAddendum` / `llm.webSearchSystemAddendum` / `llm.citationSystemAddendum` / `llm.documentAnchorAddendum` 段，修改后需两边同步。
 
 ## 11. 持续集成
 

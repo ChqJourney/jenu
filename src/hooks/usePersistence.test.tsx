@@ -2982,7 +2982,7 @@ describe("usePersistence", () => {
         ...DEFAULT_SETTINGS,
         agentToolsEnabled: true,
         platformId: "kimi",
-        llm: { ...DEFAULT_SETTINGS.llm, model: "kimi-k2.6" },
+        llm: { ...DEFAULT_SETTINGS.llm, model: "kimi-k3.1-pro" },
       },
     });
 
@@ -3837,6 +3837,9 @@ describe("usePersistence", () => {
       // tools 开启时：明确引导模型主动使用工具查证（具体工具说明在 addendum 中）
       expect(system.content as string).toContain("主动使用可用的工具");
       expect(system.content as string).toContain("search_in_document");
+      expect(system.content as string).toContain("a.pdf");
+      expect(system.content as string).toContain("hash-a");
+      expect(toolMocks.beginToolSession).toHaveBeenCalledWith(["hash-a"]);
 
       act(() => {
         vi.runAllTimers();

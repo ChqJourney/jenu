@@ -126,6 +126,18 @@ export function sessionBelongsToHashes(
   return session.sources.some((item) => hashes.has(item.source.fileHash));
 }
 
+export function sessionDocumentHashes(
+  session: InterpretationSession
+): Set<string> {
+  const hashes = new Set(
+    session.sources
+      .map((item) => item.source.fileHash)
+      .filter((hash): hash is string => Boolean(hash))
+  );
+  if (session.anchorFileHash) hashes.add(session.anchorFileHash);
+  return hashes;
+}
+
 function createMessage(
   role: "user" | "assistant",
   content: string

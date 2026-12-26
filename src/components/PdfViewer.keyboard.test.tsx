@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+} from "@testing-library/react";
 import PdfViewer from "./PdfViewer";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_SETTINGS } from "../services/settings";

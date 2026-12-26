@@ -154,6 +154,7 @@ function App() {
     fileHash: string;
     candidates: PdfReferenceTarget[];
   } | null>(null);
+  const citationNavigationRequestRef = useRef(0);
   // 启动检查发现新版本时弹出带更新内容的确认弹窗。
   const [startupUpdate, setStartupUpdate] = useState<{
     update: UpdateInfo;
@@ -1362,6 +1363,7 @@ function App() {
 
   const handleCitationClick = useCallback(
     async (session: InterpretationSession, navigation: CitationNavigation) => {
+      const requestId = ++citationNavigationRequestRef.current;
       if (navigation.citationId && !navigation.verified) {
         await showMessage(t("common.notice"), t("citations.invalid"));
         return;
@@ -1406,6 +1408,9 @@ function App() {
           const resolution = navigation.printedPage
             ? await resolvePdfPageLabel(fileHash, navigation.printedPage)
             : await resolvePdfReference(fileHash, navigation.reference!);
+          // 标题/印刷页解析可能很慢；只让最后一次点击驱动跳转，避免旧的
+          // 异步结果覆盖用户随后点击的引用或页码。
+          if (requestId !== citationNavigationRequestRef.current) return;
           if (resolution.status === "found") {
             page = resolution.target.page;
             pdfY = resolution.target.pdfY;
@@ -1433,6 +1438,7 @@ function App() {
             return;
           }
         } catch (err) {
+          if (requestId !== citationNavigationRequestRef.current) return;
           error(`Failed to resolve PDF reference: ${err}`);
         }
         if (!page) {
@@ -1447,7 +1453,7 @@ function App() {
           return;
         }
       }
-      if (!page) return;
+      if (!page || requestId !== citationNavigationRequestRef.current) return;
       await navigateToPdfTarget(fileHash, page, pdfY, fileName);
     },
     [navigateToDocumentTarget, navigateToPdfTarget, tabs.tabs, t]

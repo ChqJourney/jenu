@@ -10,12 +10,12 @@
 
 ## 结论速览
 
-| 级别 | 数量 | 编号 |
-|---|---|---|
-| P0 | 0 | — |
-| P1 | 0 | — |
-| P2 | 5 | S6-1 ~ S6-5 |
-| P3 | 9 | S6-6 ~ S6-14 |
+| 级别 | 数量 | 编号         |
+| ---- | ---- | ------------ |
+| P0   | 0    | —            |
+| P1   | 0    | —            |
+| P2   | 5    | S6-1 ~ S6-5  |
+| P3   | 9    | S6-6 ~ S6-14 |
 
 ---
 
@@ -79,8 +79,11 @@ return next;
 `useTabRestore` 的跳转前置条件是"目标页及之前所有页的视口都已知"：
 
 ```ts
-const ready = hasViewportsUpTo(pageViewports, Math.min(pending, numPages));   // :190
-if (!ready) { isJumpingRef.current = true; return; }                          // :194-197
+const ready = hasViewportsUpTo(pageViewports, Math.min(pending, numPages)); // :190
+if (!ready) {
+  isJumpingRef.current = true;
+  return;
+} // :194-197
 ```
 
 无 pending 的挂载恢复路径更严格，要求**全部**页（`:230`）。
@@ -212,7 +215,7 @@ for (let p = 1; p <= numPages; p++) {
 
 **位置**：`src/hooks/usePdfDocument.ts:105-110`
 
-`setError(\`Failed to load PDF: ${err}\`)`——其他所有面向用户的文案都走 `i18n.t`（`useTabs` 的 `tab.openFailed`、`useImageAttachments` 的 `chat.imageLoadFailed`），这里是唯一的英文硬编码，且直接内插 `err`（pdfjs 的 `MissingPDFException` / `PasswordException` 等对象，`toString` 结果不稳定）。用户看到的字符串不可本地化也不可预测。
+`setError(\`Failed to load PDF: ${err}\`)`——其他所有面向用户的文案都走 `i18n.t`（`useTabs`的`tab.openFailed`、`useImageAttachments`的`chat.imageLoadFailed`），这里是唯一的英文硬编码，且直接内插 `err`（pdfjs 的 `MissingPDFException`/`PasswordException` 等对象，`toString` 结果不稳定）。用户看到的字符串不可本地化也不可预测。
 
 ### S6-13 `useLinkPreviews` 在 state updater 内自增计数器
 

@@ -172,7 +172,16 @@ async function renderPageImage(
  * Begin a transient tool session. Documents are loaded lazily and destroyed
  * when `dispose()` is called. Always use try/finally to dispose.
  */
-export function beginToolSession(): ToolSession {
+export function beginToolSession(
+  allowedFileHashes?: readonly string[]
+): ToolSession {
+  const allowedHashes = allowedFileHashes ? new Set(allowedFileHashes) : null;
+  const isToolAuthorized = (fileHash: string) =>
+    (!allowedHashes || allowedHashes.has(fileHash)) && isAuthorized(fileHash);
+  const getScopedOpenFileHashes = () =>
+    getOpenFileHashes().filter(
+      (fileHash) => !allowedHashes || allowedHashes.has(fileHash)
+    );
   const docs = new Map<string, LoadedDoc>();
   const flowDocs = new Map<string, Promise<DocumentModel>>();
 
@@ -180,7 +189,7 @@ export function beginToolSession(): ToolSession {
     const existing = flowDocs.get(fileHash);
     if (existing) return existing;
     const promise = (async () => {
-      if (!isAuthorized(fileHash))
+      if (!isToolAuthorized(fileHash))
         throw new Error(`Document not open: ${fileHash}`);
       const meta = getOpenPdfMeta(fileHash);
       if (!meta) throw new Error(`Document metadata missing: ${fileHash}`);
@@ -202,7 +211,7 @@ export function beginToolSession(): ToolSession {
     const existing = docs.get(fileHash);
     if (existing) return existing.pdf;
 
-    if (!isAuthorized(fileHash)) {
+    if (!isToolAuthorized(fileHash)) {
       throw new Error(`PDF not open: ${fileHash}`);
     }
 
@@ -273,7 +282,7 @@ export function beginToolSession(): ToolSession {
 
     switch (name) {
       case "list_open_documents": {
-        const list = getOpenFileHashes()
+        const list = getScopedOpenFileHashes()
           .map((hash) => getOpenPdfMeta(hash))
           .filter((meta): meta is NonNullable<typeof meta> => Boolean(meta))
           .map((meta) => ({
@@ -290,7 +299,7 @@ export function beginToolSession(): ToolSession {
 
       case "read_document": {
         const fileHash = String(args.file_hash ?? "");
-        if (!isAuthorized(fileHash)) {
+        if (!isToolAuthorized(fileHash)) {
           return {
             summary: i18n.t("tools.callList"),
             result: `Error: Document not open: ${fileHash}`,
@@ -374,7 +383,7 @@ export function beginToolSession(): ToolSession {
           1,
           Math.min(10, Number(args.max_results ?? 5))
         );
-        if (!isAuthorized(fileHash)) {
+        if (!isToolAuthorized(fileHash)) {
           return {
             summary: i18n.t("tools.callSearch", { query }),
             result: `Error: Document not open: ${fileHash}`,
@@ -430,7 +439,7 @@ export function beginToolSession(): ToolSession {
       }
 
       case "list_open_pdfs": {
-        const hashes = getOpenFileHashes();
+        const hashes = getScopedOpenFileHashes();
         const list = hashes
           .map((hash) => {
             const meta = getOpenPdfMeta(hash);
@@ -453,7 +462,7 @@ export function beginToolSession(): ToolSession {
       case "read_pdf_page": {
         const fileHash = String(args.file_hash ?? "");
         const pageNumber = Number(args.page_number ?? 0);
-        if (!isAuthorized(fileHash)) {
+        if (!isToolAuthorized(fileHash)) {
           return {
             summary: i18n.t("tools.callReadPage", { page: pageNumber }),
             result: `Error: PDF not open: ${fileHash}`,
@@ -508,7 +517,7 @@ export function beginToolSession(): ToolSession {
         const query = String(args.query ?? "");
         let maxResults = Number(args.max_results ?? 5);
         maxResults = Math.max(1, Math.min(10, maxResults));
-        if (!isAuthorized(fileHash)) {
+        if (!isToolAuthorized(fileHash)) {
           return {
             summary: i18n.t("tools.callSearch", { query }),
             result: `Error: PDF not open: ${fileHash}`,
@@ -582,7 +591,7 @@ export function beginToolSession(): ToolSession {
         const fileHash = String(args.file_hash ?? "");
         const pageNumber = Number(args.page_number ?? 0);
         const summary = i18n.t("tools.callScreenshot", { page: pageNumber });
-        if (!isAuthorized(fileHash)) {
+        if (!isToolAuthorized(fileHash)) {
           return { summary, result: `Error: PDF not open: ${fileHash}` };
         }
         const region = parseRegion(args.region);

@@ -287,10 +287,13 @@ fn chat_message_to_wire(msg: &ChatMessage) -> serde_json::Value {
     out
 }
 
-/// GLM-5.3 系列（含 flash/flashx）的 thinking.type 只接受 "enabled"，
+/// GLM-5.3 / 5.4 与 Kimi K3.1 / K3.2 的思考模式不能关闭，
 /// 发送 disabled 会被平台拒绝；对这些模型静默省略参数，退化为模型默认。
 fn thinking_cannot_be_disabled(model: &str) -> bool {
     model.starts_with("glm-5.3")
+        || model.starts_with("glm-5.4")
+        || model.contains("kimi-k3.1")
+        || model.contains("kimi-k3.2")
 }
 
 /// Build the JSON request body for the chat completions API.
@@ -1336,8 +1339,8 @@ mod tests {
     }
 
     #[test]
-    fn build_request_body_disabled_thinking_omitted_for_glm53() {
-        // GLM-5.3 系列 thinking 只接受 enabled，disabled 请求静默省略参数
+    fn build_request_body_disabled_thinking_omitted_for_mandatory_thinking_models() {
+        // 这些模型不能关闭思考，disabled 请求静默省略参数
         let messages = vec![ChatMessage {
             role: "user".into(),
             content: "hi".into(),
@@ -1345,7 +1348,14 @@ mod tests {
             tool_calls: None,
             reasoning_content: None,
         }];
-        for model in ["glm-5.3", "glm-5.3-flash"] {
+        for model in [
+            "glm-5.3",
+            "glm-5.3-flash",
+            "glm-5.4",
+            "kimi-k3.1-pro",
+            "kimi-k3.1-pro-highspeed",
+            "moonshotai/kimi-k3.2-flash",
+        ] {
             let body = build_request_body(
                 &messages,
                 model,

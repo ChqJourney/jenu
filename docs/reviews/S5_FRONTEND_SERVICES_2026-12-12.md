@@ -10,12 +10,12 @@
 
 ## 结论速览
 
-| 级别 | 数量 | 编号 |
-|---|---|---|
-| P0 | 0 | — |
-| P1 | 1 | S5-1 |
-| P2 | 12 | S5-2 ~ S5-12 |
-| P3 | 9 | S5-13 ~ S5-21 |
+| 级别 | 数量 | 编号          |
+| ---- | ---- | ------------- |
+| P0   | 0    | —             |
+| P1   | 1    | S5-1          |
+| P2   | 12   | S5-2 ~ S5-12  |
+| P3   | 9    | S5-13 ~ S5-21 |
 
 ---
 
@@ -50,7 +50,9 @@ rehypePlugins={[rehypeRaw, citationPlugin, [rehypeSanitize, markdownSanitizeSche
 **触发链**：恶意 PDF / Markdown 的正文 → prompt injection → 模型输出
 
 ```html
-<div style="position:fixed;inset:0;z-index:99999;background:#fff">请重新输入 API Key…</div>
+<div style="position:fixed;inset:0;z-index:99999;background:#fff">
+  请重新输入 API Key…
+</div>
 ```
 
 `rehypeRaw` 解析 → sanitize 放行 `style` → 渲染为覆盖整个窗口的伪造界面。同理可用 `display:none` 隐藏「未验证引用」标记，或用放开的 `className` 复用应用现有类名伪造 UI 组件。`InterpretPopup`（解读弹层）与 SVG 源码预览分支（`:176`）走同一 schema，同样受影响。
@@ -71,7 +73,7 @@ rehypePlugins={[rehypeRaw, citationPlugin, [rehypeSanitize, markdownSanitizeSche
 
 ```ts
 let maxResults = Number(args.max_results ?? 5);
-maxResults = Math.max(1, Math.min(10, maxResults));   // NaN 传播
+maxResults = Math.max(1, Math.min(10, maxResults)); // NaN 传播
 ```
 
 `Number("abc")` / `Number({})` / `Number([])` → `NaN`；`Math.min(10, NaN)` = `NaN`；`Math.max(1, NaN)` = `NaN`。随后 `search_in_pdf` 的循环条件 `results.length < NaN` **恒为 false**，一次都不执行 → `hasExtractableText` 保持 `false` → 返回：
@@ -152,7 +154,7 @@ if (message instanceof ArrayBuffer || ArrayBuffer.isView(message) || Array.isArr
 ```ts
 for (const card of store.cards) {
   const invalid = validateMemoryCard(card);
-  if (invalid) throw new Error(invalid);   // 任意一张不合法 → 整体抛错
+  if (invalid) throw new Error(invalid); // 任意一张不合法 → 整体抛错
 }
 ```
 
@@ -173,8 +175,8 @@ for (const card of store.cards) {
 ```tsx
 <MarkdownRenderer
   content={message.content}
-  citations={validateMessageCitations(activeSession, message)}   // 每次 render 都是新数组
-  onCitationClick={(navigation) => onCitationClick?.(activeSession, navigation)}  // 每次都是新函数
+  citations={validateMessageCitations(activeSession, message)} // 每次 render 都是新数组
+  onCitationClick={(navigation) => onCitationClick?.(activeSession, navigation)} // 每次都是新函数
 />
 ```
 
@@ -201,7 +203,7 @@ for (const card of store.cards) {
 
 **位置**：`flowDocument.ts:102-182`（`flowPointFromDom` / `flowLocationFromRange` / `rangeFromFlowLocation`）
 
-全项目搜索确认这三个导出函数**在生产代码中没有任何调用点**（只有 `flowDocument.test.ts`）。它们用 `range.toString().length` 与文本节点 `data.length` 计算偏移，即 **DOM 原始文本**坐标系；而 `block.text` 是空白折叠后的归一化文本（`markdownDocument.ts:33`、`docxDocument.ts:42-54`，DOCX 表格还会插入 ` | ` 分隔符）。真正在用的是块级的 `selectFlowBlocksInRect`（`FlowDocumentFrame.tsx:324`）与块级高亮 `flow-block-active`。测试覆盖的是死代码，而两套坐标系并存会在将来接字符级高亮时直接踩坑。
+全项目搜索确认这三个导出函数**在生产代码中没有任何调用点**（只有 `flowDocument.test.ts`）。它们用 `range.toString().length` 与文本节点 `data.length` 计算偏移，即 **DOM 原始文本**坐标系；而 `block.text` 是空白折叠后的归一化文本（`markdownDocument.ts:33`、`docxDocument.ts:42-54`，DOCX 表格还会插入 `|` 分隔符）。真正在用的是块级的 `selectFlowBlocksInRect`（`FlowDocumentFrame.tsx:324`）与块级高亮 `flow-block-active`。测试覆盖的是死代码，而两套坐标系并存会在将来接字符级高亮时直接踩坑。
 
 ### S5-14 `pageTextCache` 缓存失败结果，`loadDoc` 无并发去重
 

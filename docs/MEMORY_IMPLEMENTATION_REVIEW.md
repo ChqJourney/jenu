@@ -7,14 +7,14 @@
 
 ## 评级
 
-| 维度 | 评分 | 说明 |
-| --- | --- | --- |
-| 规格符合度 | 6.5 / 10 | 5.2/5.3/5.5/9.2 基本吻合；4.2、4.3、10.1 有明确违反 |
-| 正确性 | 5.5 / 10 | 文本规范化破坏英文词形；追问覆盖卡片；重新解读自我召回 |
-| 健壮性 | 6 / 10 | 单卡校验失败拖垮整库；损坏文件可能被无备份覆盖 |
-| 性能 | 8 / 10 | 无热点问题；检索为本地确定性计算，量级可控 |
-| 安全 | 8 / 10 | 无越权写入、无注入面扩大；记忆块未做换行清洗属轻微 prompt 卫生问题 |
-| **综合** | **6.5 / 10（需返工）** | P0 修复前不建议作为默认开启功能 |
+| 维度       | 评分                   | 说明                                                               |
+| ---------- | ---------------------- | ------------------------------------------------------------------ |
+| 规格符合度 | 6.5 / 10               | 5.2/5.3/5.5/9.2 基本吻合；4.2、4.3、10.1 有明确违反                |
+| 正确性     | 5.5 / 10               | 文本规范化破坏英文词形；追问覆盖卡片；重新解读自我召回             |
+| 健壮性     | 6 / 10                 | 单卡校验失败拖垮整库；损坏文件可能被无备份覆盖                     |
+| 性能       | 8 / 10                 | 无热点问题；检索为本地确定性计算，量级可控                         |
+| 安全       | 8 / 10                 | 无越权写入、无注入面扩大；记忆块未做换行清洗属轻微 prompt 卫生问题 |
+| **综合**   | **6.5 / 10（需返工）** | P0 修复前不建议作为默认开启功能                                    |
 
 ## 已验证为「无问题」的部分（避免误报）
 
@@ -39,18 +39,18 @@
 - 代码：
   ```ts
   for (const stopWord of STOP_WORDS) {
-    normalized = normalized.split(stopWord).join(" ");   // 子串替换，非词边界
+    normalized = normalized.split(stopWord).join(" "); // 子串替换，非词边界
   }
   ```
 - 实测（探针，已复现）：
-  | 输入 | 输出 |
-  | --- | --- |
-  | `thermal` | `rmal` |
-  | `standard` | `st ard` |
-  | `withstand` | `st` |
+  | 输入          | 输出        |
+  | ------------- | ----------- |
+  | `thermal`     | `rmal`      |
+  | `standard`    | `st ard`    |
+  | `withstand`   | `st`        |
   | `transformer` | `trans mer` |
-  | `other` | `o r` |
-  | `theory` | `ory` |
+  | `other`       | `o r`       |
+  | `theory`      | `ory`       |
 - 后果一（误注入）：同一文档下，query `"normal operation of the appliance"` 命中 topic `"thermal"`，`retrieveMemories` 返回 `[['a', 0.325, ['thermal']]]` —— 0.325 ≥ 0.30 且 textScore 0.5 ≥ 0.35，**通过阈值被注入**。这正是设计 5.4 负样本要防的「无关问题注入」。
 - 后果二（通用词过滤失效）：`GENERIC_TOPICS`（`:60-75`）含 `standard`，但 topic `"standard"` 归一化为 `"st ard"`，不在集合中，被当作非通用主题计分（实测 `matchedTopics: ['standard']`）。
 - 附带问题：`textTokens`（`:112`）用 `STOP_WORDS.includes(match[0])` 做整词过滤，说明作者本意就是词边界；`normalizeText` 与之不一致。
@@ -62,7 +62,11 @@
 - 位置：`src/hooks/usePersistence.ts:1747-1792`（`prepareSessionMemory`）
 - 代码：
   ```ts
-  const fallback = buildFallbackMemorySummary(updated, updated.summary ?? localTitle, finalContent);
+  const fallback = buildFallbackMemorySummary(
+    updated,
+    updated.summary ?? localTitle,
+    finalContent
+  );
   const card = fallback ? buildMemoryCard(updated, fallback, existing) : null;
   if (card) void commitMemoryCard({ ...card, refreshPending: true }, true);
   ```
@@ -87,7 +91,7 @@
   ```ts
   const queries = [...currentQueries, ...(existing?.queries ?? [])]
     .filter((query, index, all) => query && all.indexOf(query) === index)
-    .slice(-5);   // 新问题在前，slice(-5) 保留尾部旧问题
+    .slice(-5); // 新问题在前，slice(-5) 保留尾部旧问题
   ```
 - 实测（探针，已复现）：`existing.queries = ['q1'..'q5']`、新 `initialQuery = 'NEW QUESTION'` → 输出 `['q1','q2','q3','q4','q5']`，`'NEW QUESTION'` 丢失。
 - 设计 4.2：「将新的原始用户问题追加到 `queries`，最多保留 5 条」——语义是保留**最新** 5 条。

@@ -526,6 +526,35 @@ describe("pdfTools", () => {
     });
   });
 
+  describe("session document scope", () => {
+    it("lists only scoped documents and rejects out-of-scope reads", async () => {
+      mocks.getOpenFileHashes.mockReturnValue(["hash-a", "hash-md"]);
+      const allowedHashes = ["hash-a"];
+      const session = beginToolSession(allowedHashes);
+      allowedHashes.push("hash-md");
+
+      const listed = await session.executeToolCall("list_open_documents", "{}");
+      expect(JSON.parse(listed.result)).toEqual([
+        { fileHash: "hash-a", fileName: "a.pdf", format: "pdf", numPages: 3 },
+      ]);
+
+      const rejected = await session.executeToolCall(
+        "read_document",
+        JSON.stringify({ file_hash: "hash-md", block_index: 0 })
+      );
+      expect(rejected.result).toContain("Document not open: hash-md");
+      expect(rejected.evidence).toBeUndefined();
+      expect(mocks.getDocumentBytes).not.toHaveBeenCalled();
+
+      const accepted = await session.executeToolCall(
+        "read_document",
+        JSON.stringify({ file_hash: "hash-a", page_number: 1 })
+      );
+      expect(accepted.evidence?.[0].fileHash).toBe("hash-a");
+      await session.dispose();
+    });
+  });
+
   describe("generic document tools", () => {
     it("lists document formats", async () => {
       mocks.getOpenFileHashes.mockReturnValue(["hash-a", "hash-md"]);

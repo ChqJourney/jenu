@@ -200,6 +200,27 @@ describe("settings service", () => {
     expect(savedSettings.llm.model).toBe("deepseek-flash");
   });
 
+  it("migrates retired kimi-k2.6 to the new platform default", async () => {
+    mockTauriInvoke({
+      load_settings: () => ({
+        ...DEFAULT_SETTINGS,
+        platformId: "kimi",
+        llm: {
+          baseUrl: "https://api.moonshot.cn/v1",
+          apiKey: "",
+          model: "kimi-k2.6",
+        },
+      }),
+      check_api_key: () => true,
+      save_settings: () => null,
+    });
+    const { loadSettings } = await import("../services/settings");
+    const settings = await loadSettings();
+    expect(settings.platformId).toBe("kimi");
+    expect(settings.llm.model).toBe("kimi-k3.1-pro");
+    expect(settings.llm.baseUrl).toBe("https://api.moonshot.cn/v1");
+  });
+
   it("keeps custom platform model unchanged", async () => {
     mockTauriInvoke({
       load_settings: () => ({

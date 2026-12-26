@@ -26,6 +26,7 @@ import {
   saveSession,
   saveSessionImage,
   sessionBelongsToHashes,
+  sessionDocumentHashes,
   startAssistantResponse,
 } from "../services/sessions";
 import {
@@ -1154,6 +1155,14 @@ export function usePersistence({
       const isAgentAction =
         sessionRef.current.action === "explain" ||
         sessionRef.current.action === "custom";
+      const sessionFileHashes = Array.from(
+        sessionDocumentHashes(sessionRef.current)
+      );
+      // 会话文档范围在启动时固定，后续切 tab / 开新文档不能改变本轮工具权限。
+      // 没有锚点与来源的旧会话保留兼容：冻结启动时已经打开的文档集合。
+      const authorizedFileHashes = sessionFileHashes.length
+        ? sessionFileHashes
+        : getOpenFileHashes();
       // PDF 文档工具与联网搜索是两个独立开关；任一开启即进入 agent loop。
       const pdfToolsEnabled =
         currentSettings.agentToolsEnabled && supportsTools && isAgentAction;
@@ -1170,7 +1179,7 @@ export function usePersistence({
       const maxRounds =
         currentSettings.maxToolRounds > 0 ? currentSettings.maxToolRounds : 5;
       const toolSession: ToolSession | null = toolsEnabled
-        ? beginToolSession()
+        ? beginToolSession(authorizedFileHashes)
         : null;
 
       // 无选区自由提问（空 sources 的 custom 会话）：没有片段可供「基于片段回答」，
@@ -1201,14 +1210,7 @@ export function usePersistence({
         const selection = currentSession.sources
           .map((source) => source.text)
           .join("\n");
-        const fileHashes = Array.from(
-          new Set(
-            [
-              currentSession.anchorFileHash,
-              ...currentSession.sources.map((source) => source.source.fileHash),
-            ].filter((hash): hash is string => !!hash)
-          )
-        );
+        const fileHashes = sessionFileHashes;
         const recalled = retrieveMemories(
           {
             query,
@@ -1242,7 +1244,18 @@ export function usePersistence({
             { targetLanguage: currentSettings.targetLanguage }
           );
           const addendum = buildToolsAddendum();
-          stableContent = [base, i18n.t("llm.pageNumberingAddendum"), addendum]
+          const documentAnchor = sessionRef.current.anchorFileHash
+            ? i18n.t("llm.documentAnchorAddendum", {
+                fileName: sessionRef.current.anchorFileName ?? "",
+                fileHash: sessionRef.current.anchorFileHash,
+              })
+            : "";
+          stableContent = [
+            base,
+            documentAnchor,
+            i18n.t("llm.pageNumberingAddendum"),
+            addendum,
+          ]
             .filter(Boolean)
             .join("\n\n");
         } else {
@@ -1638,7 +1651,7 @@ export function usePersistence({
               enableTools: toolFlags.enableTools,
               enableVision: visionEnabled && toolFlags.enableTools,
               enableWebSearch: toolFlags.enableWebSearch,
-              authorizedFileHashes: getOpenFileHashes(),
+              authorizedFileHashes,
             }
           );
         });

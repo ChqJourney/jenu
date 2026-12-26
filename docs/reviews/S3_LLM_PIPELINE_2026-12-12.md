@@ -6,14 +6,14 @@
 
 ## 0. 结论摘要
 
-| 维度 | 评价 |
-| --- | --- |
-| API Key 不出后端 | **成立**：webview 拿不到 key，`test_connection` 有 origin 门禁 |
-| Base URL 安全 | https 强制 + localhost 例外，**但恢复备份可绕过 origin 门禁** |
-| SSE 解析健壮性 | 字节级缓冲、多字节字符、tool_call 累积都做对了；**但存在两处无上限分配** |
-| 取消机制 | 设计到位（`select!` 竞争 + 逐 chunk 超时），**但 TTFB 阶段完全失效，且有竞态** |
-| 错误分类 | 401 已防 key 回显，**其余状态仍原样回显 provider body** |
-| 测试 | 40 个测试质量高（含多字节切分、停滞取消、tool_call 合并），**但 send 失败路径在测试架构上不可测** |
+| 维度             | 评价                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| API Key 不出后端 | **成立**：webview 拿不到 key，`test_connection` 有 origin 门禁                                    |
+| Base URL 安全    | https 强制 + localhost 例外，**但恢复备份可绕过 origin 门禁**                                     |
+| SSE 解析健壮性   | 字节级缓冲、多字节字符、tool_call 累积都做对了；**但存在两处无上限分配**                          |
+| 取消机制         | 设计到位（`select!` 竞争 + 逐 chunk 超时），**但 TTFB 阶段完全失效，且有竞态**                    |
+| 错误分类         | 401 已防 key 回显，**其余状态仍原样回显 provider body**                                           |
+| 测试             | 40 个测试质量高（含多字节切分、停滞取消、tool_call 合并），**但 send 失败路径在测试架构上不可测** |
 
 **本阶段评级：B（取消与解析的主干设计正确，但有 1 条可远程触发的崩溃、1 条对既有 backlog 结论的修正、1 条安全门禁绕过）**
 
@@ -37,11 +37,11 @@ let acc = &mut accumulators[index];
 
 `index` 直接来自**上游 provider 的 SSE 响应**，无任何范围校验。`ToolCallAcc` 是 4 个 `String`（96 字节）：
 
-| provider 返回的 index | 后果 |
-| --- | --- |
-| `1_000_000` | 分配 ~96 MB，单次请求即吃掉大量内存 |
-| `1_000_000_000` | 尝试分配 ~96 GB → `handle_alloc_error` → **进程 abort**（非 unwind，无法被 tokio 捕获） |
-| `u64::MAX` | release 下 `index + 1` 回绕为 0 → 随后 `accumulators[index]` 越界 panic |
+| provider 返回的 index | 后果                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `1_000_000`           | 分配 ~96 MB，单次请求即吃掉大量内存                                                     |
+| `1_000_000_000`       | 尝试分配 ~96 GB → `handle_alloc_error` → **进程 abort**（非 unwind，无法被 tokio 捕获） |
+| `u64::MAX`            | release 下 `index + 1` 回绕为 0 → 随后 `accumulators[index]` 越界 panic                 |
 
 **触发面**：base_url 由用户配置（含 custom 平台 / 本地代理网关），任何能返回 SSE 字节流的上游都能触发——包括被劫持的代理、配置错误指向的第三方服务、以及 provider 自身的序列化缺陷。正常 provider 只用 0..n，所以日常不会遇到，但这是**网络输入直达内存分配**的路径。
 
@@ -55,11 +55,11 @@ let acc = &mut accumulators[index];
 
 **核实结果（`tauri-2.12.5` 源码）**：
 
-| 事实 | 证据 |
-| --- | --- |
-| `Channel::send` = 调用 `on_message` 闭包 | `src/ipc/channel.rs:458-464` |
-| 小载荷（JSON < 8192B）走 `webview.eval(...)` | `src/ipc/channel.rs:295-300` |
-| 大载荷入 `ChannelDataIpcQueue` 后 eval；**webview 未注册时直接 `return Ok(())`** | `src/ipc/channel.rs:309-318` |
+| 事实                                                                                             | 证据                                         |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| `Channel::send` = 调用 `on_message` 闭包                                                         | `src/ipc/channel.rs:458-464`                 |
+| 小载荷（JSON < 8192B）走 `webview.eval(...)`                                                     | `src/ipc/channel.rs:295-300`                 |
+| 大载荷入 `ChannelDataIpcQueue` 后 eval；**webview 未注册时直接 `return Ok(())`**                 | `src/ipc/channel.rs:309-318`                 |
 | `eval` 是否成功**只取决于 webview 是否存活**，与 JS 侧是否还持有该回调无关（JS 异常不回传 Rust） | `webview.eval` → `wry::evaluate_script` 语义 |
 
 因此：
@@ -70,11 +70,11 @@ let acc = &mut accumulators[index];
 
 **实际风险面重新界定**：
 
-| 场景 | 后端行为 | token 消耗 |
-| --- | --- | --- |
-| 前端放弃（channel 无人接收），webview 存活 | `send` 恒 `Ok`，流跑到自然结束 | **全额白烧** |
-| webview 销毁（关窗） | `send` 返回 `Err` 被 `let _ =` 吞掉，流继续 | 白烧，但本应用关窗即进程退出，实际有界 |
-| 前端调 `cancel_chat_completions` | 标志置位，下一个 chunk 边界退出 | 正常 |
+| 场景                                       | 后端行为                                    | token 消耗                             |
+| ------------------------------------------ | ------------------------------------------- | -------------------------------------- |
+| 前端放弃（channel 无人接收），webview 存活 | `send` 恒 `Ok`，流跑到自然结束              | **全额白烧**                           |
+| webview 销毁（关窗）                       | `send` 返回 `Err` 被 `let _ =` 吞掉，流继续 | 白烧，但本应用关窗即进程退出，实际有界 |
+| 前端调 `cancel_chat_completions`           | 标志置位，下一个 chunk 边界退出             | 正常                                   |
 
 **结论**：条目应重写为"前端放弃流式消费后后端无感知（`send` 无 `Err` 可检测），需前端在放弃时**必须**调用 `cancel_chat_completions`"，并把修复方向改为"前端所有放弃路径都要 cancel + 后端在 `send` 返回 `Err` 时终止（覆盖 webview 销毁场景）"。现状前端只在 `AbortSignal` 触发时 cancel（`llm.ts:148-154`），见 S3-4 / S3-9。
 
@@ -113,12 +113,12 @@ Ok(())     // ← 未命中也返回成功，前端无从得知取消丢失
 
 `cleanup()` 是手工调用的闭包，以下路径**不经过它**：
 
-| 路径 | 代码 |
-| --- | --- |
-| `app_data_dir` 失败 | `:752` `?` 直接返回 |
+| 路径                                  | 代码                     |
+| ------------------------------------- | ------------------------ |
+| `app_data_dir` 失败                   | `:752` `?` 直接返回      |
 | 设置加载失败（spawn_blocking / 解析） | `:754-756` `??` 直接返回 |
-| `build_http_client` 失败 | `:825` `?` 直接返回 |
-| pump 内 panic（如 S3-1 的越界） | 闭包不执行 |
+| `build_http_client` 失败              | `:825` `?` 直接返回      |
+| pump 内 panic（如 S3-1 的越界）       | 闭包不执行               |
 
 `requestId` 是 UUID（`llm.ts:57-60`），条目永不复用 → `HashMap` 只增不减。
 
@@ -179,11 +179,11 @@ let channel = Channel::new(move |body| {
 
 ### S3-10 · 规范 · SSE 解析的三处规范/兼容缺口
 
-| 缺口 | 位置 | 影响 |
-| --- | --- | --- |
-| 只认 `"data: "`（带空格），`data:{...}` 被静默忽略 | `:591` | 部分 provider 整个流被当作空流 |
-| 不合并同一事件的多个 `data:` 行（SSE 规范允许） | `:964` 逐行独立解析 | 多行 data 事件的 JSON 必然解析失败 → 静默跳过 |
-| 畸形行静默跳过 | `:598` `Err(_) => return Ok(true)` | 流损坏时内容静默丢失，无任何日志 |
+| 缺口                                               | 位置                               | 影响                                          |
+| -------------------------------------------------- | ---------------------------------- | --------------------------------------------- |
+| 只认 `"data: "`（带空格），`data:{...}` 被静默忽略 | `:591`                             | 部分 provider 整个流被当作空流                |
+| 不合并同一事件的多个 `data:` 行（SSE 规范允许）    | `:964` 逐行独立解析                | 多行 data 事件的 JSON 必然解析失败 → 静默跳过 |
+| 畸形行静默跳过                                     | `:598` `Err(_) => return Ok(true)` | 流损坏时内容静默丢失，无任何日志              |
 
 另外 `parse_sse_line` 的签名是 `Result<bool, String>`，但函数体**从不返回 `Err`**（`Err(` 在 578-719 区间内无匹配），调用方 `:972-974` 的 `log::warn!("SSE parse error")` 是死分支。
 
@@ -211,23 +211,23 @@ let channel = Channel::new(move |body| {
 
 ## 4. 已核实成立、无问题的部分
 
-| 检查项 | 证据 | 结论 |
-| --- | --- | --- |
-| API Key 不进 webview | `chat_completions_stream:790` 从 `state.api_key_storage` 读；`test_connection` 只在 `stored_key_base_url_allowed` 通过后回退用已存 key（`:1056`） | ✅ |
-| Base URL 强制加密 | `:42-53`：https 放行，http 仅 localhost/127.0.0.1/::1；4 个测试覆盖（含 `localhost.evil.com` 形态） | ✅ |
-| origin 门禁逻辑 | `lib.rs:1327-1362`：scheme + host + port 三元组；8 个官方端点硬编码白名单；custom 平台要求同平台同源 | ✅ 实现正确（绕过路径见 S3-6） |
-| 401 不回显 body | `llm_proxy.rs:485-489`、`web_tools.rs:76-78`（含测试 `:231-236`） | ✅ |
-| 多字节字符跨 chunk | `:913-916` + `:955-961`：字节级缓冲，等完整行再解码 | ✅ 有回归测试（`:1888-1917`） |
-| 停滞连接兜底 | `:921` 逐 chunk 300s 超时 + `:940-948` 报错退出；`select!` 让取消与 `stream.next()` 竞争（`:924-936`） | ✅ 设计正确（TTFB 缺口见 S3-3） |
-| tool_call 分片合并 | `:676-714` 按 index 累积、任意非空 `finish_reason` 即 flush、流结束兜底 flush（`:996-999`） | ✅ 3 个测试覆盖（含并行 tool_call） |
-| 取消不显示为错误 | 取消路径发 `StreamInterrupted`（`:928-932`），前端按 `signal.aborted` 判定 | ✅ |
-| 思考模式参数兼容 | `:287-289` + `:316-330`：GLM-5.3 系列省略 disabled；4 个测试覆盖三种模式 | ✅ |
-| 工具集独立门控 | `:332-347`：文档工具 / 视觉工具 / 联网工具三组独立开关，任一非空才下发 `tools` | ✅ 5 个测试覆盖组合 |
-| wire 格式 | `:232-283`：tool 消息不带 `name`、assistant tool_calls 发空 content、content 支持 string / parts 透传 | ✅ 3 个测试覆盖 |
-| 错误分类 | `:482-535`：401/404/429/400(context length)/5xx 分流；`extract_error_message` 兼容两种 JSON 形态 | ✅ 6 个测试覆盖 |
-| `test_connection` 有总超时 | `:1120-1123` 30s（与流式不同，这里是刻意的） | ✅ |
-| `web_tools` 无本地 SSRF | 抓取由 DeepSeek 服务端执行，`validate_fetch_url`（`web_tools.rs:49-70`）只做 scheme / host / 凭据 / 长度校验——**本地不发起请求**，故无需内网地址黑名单 | ✅ 判定正确，非缺陷 |
-| `web_tools` 401 不回显 | `web_tools.rs:76-78` + 测试 `:231-236` | ✅ |
+| 检查项                     | 证据                                                                                                                                                   | 结论                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| API Key 不进 webview       | `chat_completions_stream:790` 从 `state.api_key_storage` 读；`test_connection` 只在 `stored_key_base_url_allowed` 通过后回退用已存 key（`:1056`）      | ✅                                  |
+| Base URL 强制加密          | `:42-53`：https 放行，http 仅 localhost/127.0.0.1/::1；4 个测试覆盖（含 `localhost.evil.com` 形态）                                                    | ✅                                  |
+| origin 门禁逻辑            | `lib.rs:1327-1362`：scheme + host + port 三元组；8 个官方端点硬编码白名单；custom 平台要求同平台同源                                                   | ✅ 实现正确（绕过路径见 S3-6）      |
+| 401 不回显 body            | `llm_proxy.rs:485-489`、`web_tools.rs:76-78`（含测试 `:231-236`）                                                                                      | ✅                                  |
+| 多字节字符跨 chunk         | `:913-916` + `:955-961`：字节级缓冲，等完整行再解码                                                                                                    | ✅ 有回归测试（`:1888-1917`）       |
+| 停滞连接兜底               | `:921` 逐 chunk 300s 超时 + `:940-948` 报错退出；`select!` 让取消与 `stream.next()` 竞争（`:924-936`）                                                 | ✅ 设计正确（TTFB 缺口见 S3-3）     |
+| tool_call 分片合并         | `:676-714` 按 index 累积、任意非空 `finish_reason` 即 flush、流结束兜底 flush（`:996-999`）                                                            | ✅ 3 个测试覆盖（含并行 tool_call） |
+| 取消不显示为错误           | 取消路径发 `StreamInterrupted`（`:928-932`），前端按 `signal.aborted` 判定                                                                             | ✅                                  |
+| 思考模式参数兼容           | `:287-289` + `:316-330`：GLM-5.3 系列省略 disabled；4 个测试覆盖三种模式                                                                               | ✅                                  |
+| 工具集独立门控             | `:332-347`：文档工具 / 视觉工具 / 联网工具三组独立开关，任一非空才下发 `tools`                                                                         | ✅ 5 个测试覆盖组合                 |
+| wire 格式                  | `:232-283`：tool 消息不带 `name`、assistant tool_calls 发空 content、content 支持 string / parts 透传                                                  | ✅ 3 个测试覆盖                     |
+| 错误分类                   | `:482-535`：401/404/429/400(context length)/5xx 分流；`extract_error_message` 兼容两种 JSON 形态                                                       | ✅ 6 个测试覆盖                     |
+| `test_connection` 有总超时 | `:1120-1123` 30s（与流式不同，这里是刻意的）                                                                                                           | ✅                                  |
+| `web_tools` 无本地 SSRF    | 抓取由 DeepSeek 服务端执行，`validate_fetch_url`（`web_tools.rs:49-70`）只做 scheme / host / 凭据 / 长度校验——**本地不发起请求**，故无需内网地址黑名单 | ✅ 判定正确，非缺陷                 |
+| `web_tools` 401 不回显     | `web_tools.rs:76-78` + 测试 `:231-236`                                                                                                                 | ✅                                  |
 
 ## 5. 本阶段未做的事
 

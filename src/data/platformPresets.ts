@@ -65,9 +65,9 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     baseUrl: "https://api.deepseek.com/v1",
     models: [
       {
-        // DeepSeek 官方：deepseek-flash 为当前唯一推荐调用名，原生支持图片输入
+        // DeepSeek 官方：deepseek-flash 当前由 V4.1-Flash-1214 承接，原生支持图片输入
         id: "deepseek-flash",
-        label: "DeepSeek Flash（快速，便宜，支持看图）",
+        label: "DeepSeek Flash V4.1-1214（快速，便宜，支持看图）",
         supportsThinking: true,
         contextWindow: 1048576,
         supportsVision: true,
@@ -87,25 +87,32 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     id: "kimi",
     label: "Kimi（月之暗面）",
     baseUrl: "https://api.moonshot.cn/v1",
-    // moonshot-v1 全系列与 kimi-k2 早期版本已于 2026-08-31 全平台下线（调用返回 404）
+    // kimi-k3.2-flash 尚未上线官方 API；kimi-k2.6 预计 2026 年 12 月底全面下线
     models: [
       {
-        // 官方当前旗舰：1M 上下文、原生视觉、reasoning_effort 控制推理强度
-        id: "kimi-k3",
-        label: "Kimi K3（最新旗舰，1M 上下文，支持看图）",
+        // K3.1 Pro 始终开启思考，disabled 请求由后端省略 thinking 参数
+        id: "kimi-k3.1-pro",
+        label: "Kimi K3.1 Pro（最新旗舰，1M 上下文，支持看图）",
         supportsThinking: true,
         contextWindow: 1048576,
         supportsVision: true,
       },
       {
-        id: "kimi-k2.6",
-        label: "Kimi K2.6（通用，256K 上下文，支持看图）",
+        id: "kimi-k3.1-pro-highspeed",
+        label: "Kimi K3.1 Pro Highspeed（高速，1M 上下文，支持看图）",
         supportsThinking: true,
-        contextWindow: 262144,
+        contextWindow: 1048576,
+        supportsVision: true,
+      },
+      {
+        id: "kimi-k3",
+        label: "Kimi K3（上一代旗舰，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1048576,
         supportsVision: true,
       },
     ],
-    defaultModelId: "kimi-k3",
+    defaultModelId: "kimi-k3.1-pro",
     apiKeyHelpUrl: "https://platform.kimi.com/console/api-keys",
     supportsTools: true,
   },
@@ -129,6 +136,13 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
         contextWindow: 1048576,
         supportsVision: true,
       },
+      {
+        id: "mimo-v2.6-pro-ultraspeed",
+        label: "MiMo-V2.6-Pro-UltraSpeed（超高速，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1048576,
+        supportsVision: true,
+      },
     ],
     defaultModelId: "mimo-v2.6-pro",
     apiKeyHelpUrl: "https://platform.xiaomimimo.com/console/api-keys",
@@ -138,27 +152,42 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     id: "bailian",
     label: "阿里云百炼（通义千问等）",
     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    // qwen-turbo 已于 2026-07-13 停止调用、deepseek-v3 已下架；官方当前旗舰为 qwen3.8-max
+    // qwen-turbo 已于 2026-07-13 停止调用、deepseek-v3 已下架；官方当前旗舰为 qwen4-max
     models: [
       {
-        id: "qwen3.7-plus",
-        label: "Qwen3.7 Plus（官方首选，1M 上下文，支持看图）",
+        id: "qwen4-max",
+        label: "Qwen4 Max（最新旗舰，1M 上下文，支持看图）",
         supportsThinking: true,
-        contextWindow: 1048576,
+        contextWindow: 1000000,
+        supportsVision: true,
+      },
+      {
+        id: "qwen3.7-plus",
+        label: "Qwen3.7 Plus（均衡，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1000000,
         supportsVision: true,
       },
       {
         id: "qwen3.8-max",
-        label: "Qwen3.8 Max（最新旗舰，1M 上下文，支持看图）",
-        supportsThinking: false,
-        contextWindow: 1048576,
+        label: "Qwen3.8 Max（上一代旗舰，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1000000,
         supportsVision: true,
       },
       {
-        id: "qwen-flash",
-        label: "Qwen Flash（最快，最便宜，1M 上下文）",
+        id: "qwen3.8-flash",
+        label: "Qwen3.8 Flash（快速，低成本，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1000000,
+        supportsVision: true,
+      },
+      {
+        id: "deepseek-v4.1-flash-1214",
+        label: "DeepSeek V4.1 Flash 1214（百炼直供，1M 上下文，支持看图）",
         supportsThinking: true,
         contextWindow: 1048576,
+        supportsVision: true,
       },
       {
         id: "deepseek-v4-pro",
@@ -167,7 +196,7 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
         contextWindow: 1048576,
       },
     ],
-    defaultModelId: "qwen3.7-plus",
+    defaultModelId: "qwen4-max",
     apiKeyHelpUrl: "https://bailian.console.aliyun.com/?apiKey=1",
     supportsTools: true,
   },
@@ -175,13 +204,20 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     id: "glm",
     label: "智谱 GLM",
     baseUrl: "https://open.bigmodel.cn/api/paas/v4/",
-    // GLM-5.3 系列 thinking 只接受 enabled（不可关闭），后端对 glm-5.3* 的
-    // disabled 请求会静默省略 thinking 参数（见 llm_proxy.rs）
+    // GLM-5.3 / 5.4 系列 thinking 只接受 enabled（不可关闭），后端对
+    // glm-5.3* / glm-5.4* 的 disabled 请求会静默省略 thinking 参数
     models: [
+      {
+        id: "glm-5.4",
+        label: "GLM-5.4（最新旗舰，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1048576,
+        supportsVision: true,
+      },
       {
         // GLM-5.3 为纯文本旗舰，视觉输入由 5.3-Flash / 4.6V 系列承担
         id: "glm-5.3",
-        label: "GLM-5.3（最新旗舰，1M 上下文）",
+        label: "GLM-5.3（上一代旗舰，1M 上下文）",
         supportsThinking: true,
         contextWindow: 1048576,
       },
@@ -206,7 +242,7 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
         contextWindow: 200000,
       },
     ],
-    defaultModelId: "glm-5.3",
+    defaultModelId: "glm-5.4",
     apiKeyHelpUrl: "https://open.bigmodel.cn/apikey/platform",
     apiKeyHint: "API Key 是两段式（含点号），请完整复制",
     supportsTools: true,
@@ -215,24 +251,38 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     id: "volcengine",
     label: "火山引擎方舟（豆包等）",
     baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
-    // seed-2.1 系列为原生多模态、全系 256K 上下文；seed-2.0 已于 2026-10/11 分批下线
+    // Seed 2.1 / 2.2 与 Evolving 均为原生多模态、1M 上下文；Seed Evolving 自动跟随最新版本
     models: [
       {
-        id: "doubao-seed-2-1-pro-260915",
-        label: "Doubao Seed 2.1 Pro（旗舰，支持看图）",
+        id: "doubao-seed-2-2-turbo-261215",
+        label: "Doubao Seed 2.2 Turbo（最新稳定版，1M 上下文，支持看图）",
         supportsThinking: true,
-        contextWindow: 256000,
+        contextWindow: 1048576,
+        supportsVision: true,
+      },
+      {
+        id: "doubao-seed-evolving",
+        label: "Doubao Seed Evolving（持续进化，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1048576,
+        supportsVision: true,
+      },
+      {
+        id: "doubao-seed-2-1-pro-260915",
+        label: "Doubao Seed 2.1 Pro（上一代旗舰，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1048576,
         supportsVision: true,
       },
       {
         id: "doubao-seed-2-1-lite-260915",
-        label: "Doubao Seed 2.1 Lite（轻量，支持看图）",
-        supportsThinking: false,
-        contextWindow: 256000,
+        label: "Doubao Seed 2.1 Lite（轻量，1M 上下文，支持看图）",
+        supportsThinking: true,
+        contextWindow: 1048576,
         supportsVision: true,
       },
     ],
-    defaultModelId: "doubao-seed-2-1-pro-260915",
+    defaultModelId: "doubao-seed-2-2-turbo-261215",
     apiKeyHelpUrl:
       "https://console.volcengine.com/ark/region:ark+cn-beijing/apikey",
     apiKeyHint:
@@ -245,28 +295,35 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     baseUrl: "https://openrouter.ai/api/v1",
     models: [
       {
-        id: "openai/gpt-5-mini",
-        label: "GPT-5 mini（便宜，支持看图）",
+        id: "openai/gpt-6.1-terra",
+        label: "GPT-6.1 Terra（均衡，1.05M 上下文，支持看图）",
         supportsThinking: false,
-        contextWindow: 400000,
+        contextWindow: 1050000,
         supportsVision: true,
       },
       {
-        id: "anthropic/claude-sonnet-4.5",
-        label: "Claude Sonnet 4.5（强，1M 上下文，支持看图）",
+        id: "anthropic/claude-sonnet-5.6",
+        label: "Claude Sonnet 5.6（强，1M 上下文，支持看图）",
         supportsThinking: false,
         contextWindow: 1000000,
         supportsVision: true,
       },
       {
-        id: "deepseek/deepseek-v4.1-flash",
-        label: "DeepSeek V4.1 Flash（1M 上下文，支持看图）",
+        id: "deepseek/deepseek-v4.1-flash-1214",
+        label: "DeepSeek V4.1 Flash 1214（1M 上下文，支持看图）",
+        supportsThinking: false,
+        contextWindow: 1048576,
+        supportsVision: true,
+      },
+      {
+        id: "moonshotai/kimi-k3.2-flash",
+        label: "Kimi K3.2 Flash（快速，1M 上下文，支持看图）",
         supportsThinking: false,
         contextWindow: 1048576,
         supportsVision: true,
       },
     ],
-    defaultModelId: "openai/gpt-5-mini",
+    defaultModelId: "openai/gpt-6.1-terra",
     apiKeyHelpUrl: "https://openrouter.ai/keys",
     apiKeyHint: "OpenRouter 的 Key 以 sk-or- 开头",
     supportsTools: true,
@@ -275,8 +332,9 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
     id: "openai",
     label: "OpenAI 官方",
     baseUrl: "https://api.openai.com/v1",
-    // 不收录 gpt-6.x 系列：其 tool calling 仅支持 Responses API，
-    // 与本应用的 Chat Completions 代理不兼容（收录会导致 Agent Tools 失效）
+    // 不收录 gpt-6.x：6.1 / 6.2 / 6.3 的工具调用要求 Responses API；
+    // 6 Luna 虽可在 Chat Completions + reasoning_effort=none 时调用函数，
+    // 但当前代理尚无对应的模型级参数策略，统一保留 gpt-5.6 系列。
     models: [
       {
         id: "gpt-5.6-terra",

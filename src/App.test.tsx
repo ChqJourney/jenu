@@ -11,6 +11,7 @@ import App from "./App";
 import { open, confirm } from "@tauri-apps/plugin-dialog";
 import { DEFAULT_SETTINGS } from "./services/settings";
 import { DictionaryStatusProvider } from "./hooks/useDictionaryStatus";
+import * as pdfReferences from "./services/pdfReferences";
 
 function renderApp() {
   return render(
@@ -496,6 +497,68 @@ describe("App", () => {
     expect(
       screen.getByRole("tab", { name: /暂存区 \(0\)/i })
     ).toBeInTheDocument();
+  });
+
+  it("ignores stale async citation resolutions after a newer click", async () => {
+    const { streamChatCompletion } = await import("./services/llm");
+    vi.mocked(streamChatCompletion).mockImplementation(async function* () {
+      yield {
+        type: "chunk",
+        content: "见 Clause 5.2.3 和 PDF 第 4 页。",
+      };
+      yield { type: "done" };
+    });
+    let resolveReference!: (
+      value: pdfReferences.PdfReferenceResolution
+    ) => void;
+    const pendingResolution = new Promise<pdfReferences.PdfReferenceResolution>(
+      (resolve) => {
+        resolveReference = resolve;
+      }
+    );
+    const resolveSpy = vi
+      .spyOn(pdfReferences, "resolvePdfReference")
+      .mockReturnValue(pendingResolution);
+
+    try {
+      renderApp();
+      await openPdf();
+      const input = screen.getByPlaceholderText("就当前文档向 AI 提问…");
+      fireEvent.change(input, { target: { value: "定位引用" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      const clause = await screen.findByRole("link", { name: "Clause 5.2.3" });
+      fireEvent.click(clause);
+      await waitFor(() => expect(resolveSpy).toHaveBeenCalledTimes(1));
+
+      fireEvent.click(screen.getByRole("link", { name: "PDF 第 4 页" }));
+      await waitFor(() => {
+        expect(lastInitialState).toHaveBeenLastCalledWith(
+          expect.objectContaining({ pendingGotoPage: 4 })
+        );
+      });
+
+      await act(async () => {
+        resolveReference({
+          status: "found",
+          target: {
+            kind: "clause",
+            label: "Clause 5.2.3",
+            normalizedId: "5.2.3",
+            page: 3,
+            pdfY: 180,
+            caption: "5.2.3 Caption",
+          },
+        });
+        await pendingResolution;
+      });
+
+      expect(lastInitialState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pendingGotoPage: 4 })
+      );
+    } finally {
+      resolveSpy.mockRestore();
+    }
   });
 
   it("custom interpretation prompt includes stash content", async () => {

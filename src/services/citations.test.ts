@@ -110,6 +110,54 @@ describe("citations", () => {
     );
   });
 
+  it("rejects evidence outside the session document scope", () => {
+    const session = createSession([], "question", "custom", {
+      fileHash: "hash-1",
+      fileName: "standard.pdf",
+    });
+    const evidence: SourceEvidence = {
+      id: "src-other-file",
+      fileHash: "hash-2",
+      fileName: "other.pdf",
+      page: 8,
+      toolCallId: "call-1",
+    };
+    const message = assistant("Claim[[cite:src-other-file]]");
+    session.messages.push(
+      {
+        id: "tool-1",
+        role: "tool",
+        content: "other file",
+        createdAt: 1,
+        toolCallId: "call-1",
+        evidence: [evidence],
+      },
+      message
+    );
+
+    expect(validateMessageCitations(session, message)[0].status).toBe(
+      "invalid"
+    );
+
+    session.sources.push(
+      createStashItem(
+        {
+          tabId: "tab-2",
+          fileName: "other.pdf",
+          filePath: "/other.pdf",
+          fileHash: "hash-2",
+          page: 8,
+          pdfX: 20,
+          pdfY: 120,
+        },
+        "other source"
+      )
+    );
+    expect(validateMessageCitations(session, message)[0].status).toBe(
+      "verified"
+    );
+  });
+
   it("deduplicates references and strips internal markers for exports", () => {
     const session = createSession([source], "question");
     const message = assistant(`A${sourceMarker} B${sourceMarker}`);

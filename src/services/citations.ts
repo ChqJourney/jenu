@@ -1,4 +1,8 @@
-import type { InterpretationMessage, InterpretationSession } from "./sessions";
+import {
+  sessionDocumentHashes,
+  type InterpretationMessage,
+  type InterpretationSession,
+} from "./sessions";
 import { getStashFormat, getStashLocation, type StashItem } from "./stash";
 import {
   isDocumentLocation,
@@ -129,6 +133,7 @@ export function validateMessageCitations(
   message: InterpretationMessage
 ): ValidatedCitation[] {
   const evidenceById = collectSessionEvidence(session);
+  const allowedHashes = sessionDocumentHashes(session);
   const extractedRefs = extractCitationRefs(message.content);
   const refs =
     extractedRefs.length > 0 ? extractedRefs : (message.citations ?? []);
@@ -138,6 +143,7 @@ export function validateMessageCitations(
       evidence !== undefined &&
       evidence.id === ref.evidenceId &&
       evidenceIsWellFormed(evidence) &&
+      (allowedHashes.size === 0 || allowedHashes.has(evidence.fileHash)) &&
       (evidence.toolCallId === undefined ||
         session.messages.some(
           (candidate) =>

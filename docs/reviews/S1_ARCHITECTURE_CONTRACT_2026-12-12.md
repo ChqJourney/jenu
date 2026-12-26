@@ -8,13 +8,13 @@
 
 ### 1.1 命令对齐：46 / 46，完全匹配
 
-| 方向 | 数量 | 结论 |
-| --- | --- | --- |
-| Rust `generate_handler!` 注册 | 46 | — |
-| 前端 `invoke("...")` 实际调用 | 46 | — |
-| 前端调用但后端未注册 | **0** | ✅ |
-| 后端注册但前端未调用 | **0** | ✅ |
-| `AGENTS.md` §6.1 已记录 | 46 | ✅ 无遗漏（其中 8 个以分组形式书写，未带括号） |
+| 方向                          | 数量  | 结论                                           |
+| ----------------------------- | ----- | ---------------------------------------------- |
+| Rust `generate_handler!` 注册 | 46    | —                                              |
+| 前端 `invoke("...")` 实际调用 | 46    | —                                              |
+| 前端调用但后端未注册          | **0** | ✅                                             |
+| 后端注册但前端未调用          | **0** | ✅                                             |
+| `AGENTS.md` §6.1 已记录       | 46    | ✅ 无遗漏（其中 8 个以分组形式书写，未带括号） |
 
 命令分布：`lib.rs` 36 个、`memory.rs` 5 个、`llm_proxy.rs` 3 个、`web_tools.rs` 2 个（合计 46）。`lib.rs` 另有 `validate_open_url` 等内部校验函数，非命令。
 
@@ -22,23 +22,23 @@
 
 `src-tauri/capabilities/default.json` 共 17 条权限。逐条核对前端实际调用：
 
-| 权限 | 实际使用点 | 结论 |
-| --- | --- | --- |
-| `core:default` | `getVersion` / `listen` / `getCurrentWebview` / window getters | ✅ |
-| `dialog:default` | 15 处 `@tauri-apps/plugin-dialog` | ✅ |
-| `log:default` | `services/logs.ts` | ✅ |
-| `updater:default` | `services/updater.ts` | ✅ |
-| `process:default` | `relaunch`（SettingsModal / updater） | ✅ |
-| `core:window:allow-start-dragging` | TitleBar `data-tauri-drag-region` | ✅ |
-| `core:window:allow-minimize` | `TitleBar.tsx:66` `win.minimize()` | ✅ |
-| `core:window:allow-toggle-maximize` | `TitleBar.tsx:71-72` | ✅ |
-| `core:window:allow-unmaximize` | `TitleBar.tsx:72` | ✅ |
-| `core:window:allow-is-maximized` | `TitleBar.tsx:46` | ✅ |
-| `core:window:allow-close` | `TitleBar.tsx:76` | ✅ |
-| `core:window:allow-destroy` | `App.tsx:843` `win.destroy()` | ✅ |
-| `core:window:allow-maximize` | **无**（前端只用 `toggleMaximize`） | ⚠️ 未使用 |
-| `core:window:allow-unminimize` | **无**（`unminimize` 只在 Rust 侧 `lib.rs:192` 调用，不经 IPC，不需要该权限） | ⚠️ 未使用 |
-| `shell:default` | **完全未使用** | ⚠️ 见 S1-2 |
+| 权限                                | 实际使用点                                                                    | 结论       |
+| ----------------------------------- | ----------------------------------------------------------------------------- | ---------- |
+| `core:default`                      | `getVersion` / `listen` / `getCurrentWebview` / window getters                | ✅         |
+| `dialog:default`                    | 15 处 `@tauri-apps/plugin-dialog`                                             | ✅         |
+| `log:default`                       | `services/logs.ts`                                                            | ✅         |
+| `updater:default`                   | `services/updater.ts`                                                         | ✅         |
+| `process:default`                   | `relaunch`（SettingsModal / updater）                                         | ✅         |
+| `core:window:allow-start-dragging`  | TitleBar `data-tauri-drag-region`                                             | ✅         |
+| `core:window:allow-minimize`        | `TitleBar.tsx:66` `win.minimize()`                                            | ✅         |
+| `core:window:allow-toggle-maximize` | `TitleBar.tsx:71-72`                                                          | ✅         |
+| `core:window:allow-unmaximize`      | `TitleBar.tsx:72`                                                             | ✅         |
+| `core:window:allow-is-maximized`    | `TitleBar.tsx:46`                                                             | ✅         |
+| `core:window:allow-close`           | `TitleBar.tsx:76`                                                             | ✅         |
+| `core:window:allow-destroy`         | `App.tsx:843` `win.destroy()`                                                 | ✅         |
+| `core:window:allow-maximize`        | **无**（前端只用 `toggleMaximize`）                                           | ⚠️ 未使用  |
+| `core:window:allow-unminimize`      | **无**（`unminimize` 只在 Rust 侧 `lib.rs:192` 调用，不经 IPC，不需要该权限） | ⚠️ 未使用  |
+| `shell:default`                     | **完全未使用**                                                                | ⚠️ 见 S1-2 |
 
 ### 1.3 网络面：webview 零外联（设计成立）
 
@@ -74,14 +74,14 @@
 
 ### S1-4 · P2 · 技术栈 / 规模声明过期
 
-| 位置 | 文档声明 | 实际 |
-| --- | --- | --- |
-| `AGENTS.md:75` | Vitest **4.1** | `package.json` 为 `^5.0.5` |
-| `AGENTS.md:551` | 测试文件"40+ 个" | **81** 个 |
-| `AGENTS.md:566` | E2E "共 17 个 spec" | **18** 个（缺 `pdf-markdown-dialog.spec.ts`） |
-| `AGENTS.md:168` | platformPresets"**8** 个" | 实际 **9** 个（§6.3 自己写的是 9 个，**文档自相矛盾**） |
-| `TESTING.md:17` | E2E "17 个 spec" | **18** 个；且其结构树只列出 14 个（缺 `memory` / `pdf-markdown-dialog` / `whats-new`） |
-| `TESTING.md:104` | fixtures"五个测试 PDF" | 实际 6 个 PDF（另有 md / docx / svg） |
+| 位置             | 文档声明                  | 实际                                                                                   |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------- |
+| `AGENTS.md:75`   | Vitest **4.1**            | `package.json` 为 `^5.0.5`                                                             |
+| `AGENTS.md:551`  | 测试文件"40+ 个"          | **81** 个                                                                              |
+| `AGENTS.md:566`  | E2E "共 17 个 spec"       | **18** 个（缺 `pdf-markdown-dialog.spec.ts`）                                          |
+| `AGENTS.md:168`  | platformPresets"**8** 个" | 实际 **9** 个（§6.3 自己写的是 9 个，**文档自相矛盾**）                                |
+| `TESTING.md:17`  | E2E "17 个 spec"          | **18** 个；且其结构树只列出 14 个（缺 `memory` / `pdf-markdown-dialog` / `whats-new`） |
+| `TESTING.md:104` | fixtures"五个测试 PDF"    | 实际 6 个 PDF（另有 md / docx / svg）                                                  |
 
 ### S1-5 · P2 · `AGENTS.md` §4 项目结构遗漏实际源文件
 
@@ -128,15 +128,15 @@
 
 ## 3. 已核实成立、无漂移的文档声明
 
-| 文档声明 | 核实结果 |
-| --- | --- |
-| §5.3 仅发布 Windows 安装包与可执行文件 | ✅ `release.yml` 仅 `windows-latest`（`runs-on` 3 处：ubuntu×2 门禁 + windows 构建） |
-| §11 ci-full 四个 job 并行、双浏览器 E2E | ✅ frontend / rust / rust-windows-check / e2e(chromium+webkit) |
-| §6.2 日志保留 3 个文件、release 默认 Warn | ✅ `lib.rs:244` `KeepSome(3)`；`:225-230` debug=Info / release=Warn |
-| §9 CSP 不含 `https:`、webview 无外联 | ✅ 见 §1.3 |
-| §10.3 词典 sha256 校验常量为空串 | ✅ 与 `docs/BACKLOG.md` 未修复项一致（文档已如实标注） |
-| §6.1 全部 46 个命令的签名与语义 | ✅ 抽查 `open_path`（限 http/https）、`read_user_image`（扩展名白名单 + 20MB）、`export_text_file`（.md/.txt/.svg + 拒 AppData）、`open_print_file`（IPC 原始字节）均与描述一致 |
-| §2 技术栈 Tauri 2.x / React 18 / Vite 6 / pdfjs 4.8 | ✅ 与 `package.json`、`Cargo.toml` 一致 |
+| 文档声明                                            | 核实结果                                                                                                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| §5.3 仅发布 Windows 安装包与可执行文件              | ✅ `release.yml` 仅 `windows-latest`（`runs-on` 3 处：ubuntu×2 门禁 + windows 构建）                                                                                            |
+| §11 ci-full 四个 job 并行、双浏览器 E2E             | ✅ frontend / rust / rust-windows-check / e2e(chromium+webkit)                                                                                                                  |
+| §6.2 日志保留 3 个文件、release 默认 Warn           | ✅ `lib.rs:244` `KeepSome(3)`；`:225-230` debug=Info / release=Warn                                                                                                             |
+| §9 CSP 不含 `https:`、webview 无外联                | ✅ 见 §1.3                                                                                                                                                                      |
+| §10.3 词典 sha256 校验常量为空串                    | ✅ 与 `docs/BACKLOG.md` 未修复项一致（文档已如实标注）                                                                                                                          |
+| §6.1 全部 46 个命令的签名与语义                     | ✅ 抽查 `open_path`（限 http/https）、`read_user_image`（扩展名白名单 + 20MB）、`export_text_file`（.md/.txt/.svg + 拒 AppData）、`open_print_file`（IPC 原始字节）均与描述一致 |
+| §2 技术栈 Tauri 2.x / React 18 / Vite 6 / pdfjs 4.8 | ✅ 与 `package.json`、`Cargo.toml` 一致                                                                                                                                         |
 
 ## 4. 本阶段未做的事
 

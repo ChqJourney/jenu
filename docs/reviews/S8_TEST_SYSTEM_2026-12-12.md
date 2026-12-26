@@ -9,13 +9,13 @@
 
 ## 0. 结论摘要
 
-| 项 | 结果 |
-|---|---|
-| 阶段评级 | **B-** |
-| 新增 P0 | 0 |
-| 新增 P1 | 1（S8-1 测试不稳定） |
-| 新增 P2 | 5 |
-| 累计（跨阶段） | P0 × 1、P1 × 6 |
+| 项             | 结果                 |
+| -------------- | -------------------- |
+| 阶段评级       | **B-**               |
+| 新增 P0        | 0                    |
+| 新增 P1        | 1（S8-1 测试不稳定） |
+| 新增 P2        | 5                    |
+| 累计（跨阶段） | P0 × 1、P1 × 6       |
 
 测试体系的**资产厚度是真实优势**：81 个单测文件 / 993 用例、Rust 167 测试、E2E 63 用例、零 skip / 零 ignore / 零快照。Rust 端 167/167 全绿且断言密度高。
 
@@ -29,39 +29,39 @@
 
 ### 1.1 规模与分布
 
-| 层 | 数量 | 状态 |
-|---|---|---|
-| 前端单测文件 | 81 | 并发下 3 失败 / 单并发全绿 |
-| 前端单测用例 | 993 | 同上 |
-| Rust 测试 | 167 | **167 passed / 0 failed**（1.09s） |
-| E2E spec | 18 | S0 实测 chromium 63 passed |
-| E2E 用例 | 63 | — |
-| 快照测试 | **0** | 无 `toMatchSnapshot` / `toMatchInlineSnapshot` |
+| 层                   | 数量  | 状态                                              |
+| -------------------- | ----- | ------------------------------------------------- |
+| 前端单测文件         | 81    | 并发下 3 失败 / 单并发全绿                        |
+| 前端单测用例         | 993   | 同上                                              |
+| Rust 测试            | 167   | **167 passed / 0 failed**（1.09s）                |
+| E2E spec             | 18    | S0 实测 chromium 63 passed                        |
+| E2E 用例             | 63    | —                                                 |
+| 快照测试             | **0** | 无 `toMatchSnapshot` / `toMatchInlineSnapshot`    |
 | skip / todo / ignore | **0** | 无 `it.skip` / `xit` / `#[ignore]` / `test.fixme` |
 
 Rust 测试分布（`#[test]` / `#[tokio::test]` 计数）：
 
-| 文件 | 测试数 | 行数量级 |
-|---|---|---|
-| `lib.rs` | 87 | 3510 行 |
-| `llm_proxy.rs` | 40 | 1957 行 |
-| `dictionary.rs` | 11 | — |
-| `web_tools.rs` | 9 | — |
-| `memory.rs` | 8 | — |
-| `backup.rs` | 4 | — |
-| `paths.rs` | 4 | — |
-| `secure_storage.rs` | 4 | — |
-| `main.rs` | 0 | 仅 panic hook 包装，无逻辑 |
+| 文件                | 测试数 | 行数量级                   |
+| ------------------- | ------ | -------------------------- |
+| `lib.rs`            | 87     | 3510 行                    |
+| `llm_proxy.rs`      | 40     | 1957 行                    |
+| `dictionary.rs`     | 11     | —                          |
+| `web_tools.rs`      | 9      | —                          |
+| `memory.rs`         | 8      | —                          |
+| `backup.rs`         | 4      | —                          |
+| `paths.rs`          | 4      | —                          |
+| `secure_storage.rs` | 4      | —                          |
+| `main.rs`           | 0      | 仅 panic hook 包装，无逻辑 |
 
 前端源码/测试配比：
 
-| 目录 | 源文件 | 测试文件 |
-|---|---|---|
-| `components` | 39 | 31 |
-| `hooks` | 21 | 16 |
-| `services` | 34 | 24 |
-| `utils` | 9 | 8 |
-| `data` | 1 | 1 |
+| 目录         | 源文件 | 测试文件 |
+| ------------ | ------ | -------- |
+| `components` | 39     | 31       |
+| `hooks`      | 21     | 16       |
+| `services`   | 34     | 24       |
+| `utils`      | 9      | 8        |
+| `data`       | 1      | 1        |
 
 ### 1.2 已核实无问题项
 
@@ -138,14 +138,14 @@ src/components/MarkdownRenderer.tsx:1-19
 
 这是本阶段最重要的交叉结论：**S0–S7 发现的 1 个 P0 + 5 个 P1，无一被现有测试覆盖。**
 
-| 阶段 | 级别 | 问题 | 现有测试 | 缺口性质 |
-|---|---|---|---|---|
-| S4 | **P0** | `open_path` 命令注入链 | `validate_open_url_accepts_http_and_https` / `validate_open_url_rejects_file_and_local_paths`（`lib.rs:2835,2841`） | **测试只验证 scheme 白名单，未覆盖 `open::that` 在 Windows 下 `cmd /c start` 的引号转义**。安全边界测试止步于自写的校验函数，真实危险函数零测试 |
-| S3 | P1 | `tool_call.index` 无上限 | `parse_sse_merges_parallel_tool_calls_by_index`（`llm_proxy.rs:1783`） | 测试只覆盖 index=0/1 的**正常合并**，无超大 index（如 `index: 4294967295`）的边界用例 |
-| S2 | P1 | 词典下载失败残留 tmp 致永久 416 | 11 个测试覆盖校验/解压/Content-Range 解析 | `corrupt_dict_residue_is_removed_on_verification_failure`（`dictionary.rs:767`）测的是**校验失败**清理，不是**下载失败**残留；416 锁死路径零测试 |
-| S2 | P1 | 恢复失败后回滚目录被无条件删除 | `checksum_mismatch_does_not_modify_current_data`（`backup.rs:600`） | 覆盖校验和不匹配的**前置**拦截，未覆盖「恢复中途失败 → 回滚目录被删」的数据丢失路径 |
-| S5 | P1 | AI Markdown 缺 `rehypeSanitizeSvgStyles` | 见 S8-2 专述 | 存在**直接可测的断言缺口** |
-| S7 | P1 | 滚动换页重建 `tabs` 击穿全部 `memo(PdfPage)` | 无 `React.memo` 引用稳定性测试 | 性能回归无任何自动化守护 |
+| 阶段 | 级别   | 问题                                         | 现有测试                                                                                                            | 缺口性质                                                                                                                                         |
+| ---- | ------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S4   | **P0** | `open_path` 命令注入链                       | `validate_open_url_accepts_http_and_https` / `validate_open_url_rejects_file_and_local_paths`（`lib.rs:2835,2841`） | **测试只验证 scheme 白名单，未覆盖 `open::that` 在 Windows 下 `cmd /c start` 的引号转义**。安全边界测试止步于自写的校验函数，真实危险函数零测试  |
+| S3   | P1     | `tool_call.index` 无上限                     | `parse_sse_merges_parallel_tool_calls_by_index`（`llm_proxy.rs:1783`）                                              | 测试只覆盖 index=0/1 的**正常合并**，无超大 index（如 `index: 4294967295`）的边界用例                                                            |
+| S2   | P1     | 词典下载失败残留 tmp 致永久 416              | 11 个测试覆盖校验/解压/Content-Range 解析                                                                           | `corrupt_dict_residue_is_removed_on_verification_failure`（`dictionary.rs:767`）测的是**校验失败**清理，不是**下载失败**残留；416 锁死路径零测试 |
+| S2   | P1     | 恢复失败后回滚目录被无条件删除               | `checksum_mismatch_does_not_modify_current_data`（`backup.rs:600`）                                                 | 覆盖校验和不匹配的**前置**拦截，未覆盖「恢复中途失败 → 回滚目录被删」的数据丢失路径                                                              |
+| S5   | P1     | AI Markdown 缺 `rehypeSanitizeSvgStyles`     | 见 S8-2 专述                                                                                                        | 存在**直接可测的断言缺口**                                                                                                                       |
+| S7   | P1     | 滚动换页重建 `tabs` 击穿全部 `memo(PdfPage)` | 无 `React.memo` 引用稳定性测试                                                                                      | 性能回归无任何自动化守护                                                                                                                         |
 
 **结构性观察**：安全/数据丢失类缺陷（S4 P0、S2×2 P1）集中在「校验函数之后的真实执行路径」。现有测试对**自写的纯函数校验逻辑**覆盖良好，对**调用系统 API 后的行为**（`open::that`、文件系统回滚、HTTP 续传状态机）覆盖薄弱。这是测试策略的系统性偏差，而非个别遗漏。
 
@@ -374,30 +374,30 @@ docs/reviews/S0–S7（8 个，本次审计产出）
 
 ## 9. 已核实无问题项汇总
 
-| 项 | 核实方式 | 结果 |
-|---|---|---|
-| Rust 测试全绿 | `cargo test` 实测 | 167 passed / 0 failed |
-| Rust 无 ignore 测试 | `grep "#\[ignore\]" src-tauri/src/` | 零命中 |
-| E2E 无 skip / fixme | `grep "\.skip(\|\.fixme(\|\.todo(" e2e/*.spec.ts` | 零命中 |
-| 单测无 skip / todo | `grep "\.skip(\|\.todo(\|xit(\|xdescribe(" src/**/*.test.*` | 零命中（10 处 `act(` 误匹配已排除） |
-| 无快照测试 | `grep "toMatchSnapshot\|toMatchInlineSnapshot" src/` | 零命中 |
-| lint | `npm run lint` | 0 error / 1 warning |
-| `mockTauriInvoke` 的 `vi.doMock` 用法 | 读 `useRecentFiles.test.ts:85-105`、`webTools.test.ts` | **正确**：均先 `vi.resetModules()` 再 `mockTauriInvoke` 后 `await import()`，符合 `doMock` 不提升的语义 |
-| `src/test/mocks/tauri.ts` 严格性 | 读源码 | **正确**：未注册的命令 `Promise.reject` 而非静默 resolve（优于 E2E 侧做法） |
-| `main.rs` 无测试 | 读源码 | 合理：仅 panic hook 包装，`run()` 在 `lib.rs` |
-| 失败 3 用例非代码回归 | `git status` | 工作树无 modified 文件，仅 8 个 untracked review 文档 |
-| 单并发全量通过 | `npx vitest run --maxWorkers=1` | 81 passed / 993 passed |
+| 项                                    | 核实方式                                                    | 结果                                                                                                    |
+| ------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Rust 测试全绿                         | `cargo test` 实测                                           | 167 passed / 0 failed                                                                                   |
+| Rust 无 ignore 测试                   | `grep "#\[ignore\]" src-tauri/src/`                         | 零命中                                                                                                  |
+| E2E 无 skip / fixme                   | `grep "\.skip(\|\.fixme(\|\.todo(" e2e/*.spec.ts`           | 零命中                                                                                                  |
+| 单测无 skip / todo                    | `grep "\.skip(\|\.todo(\|xit(\|xdescribe(" src/**/*.test.*` | 零命中（10 处 `act(` 误匹配已排除）                                                                     |
+| 无快照测试                            | `grep "toMatchSnapshot\|toMatchInlineSnapshot" src/`        | 零命中                                                                                                  |
+| lint                                  | `npm run lint`                                              | 0 error / 1 warning                                                                                     |
+| `mockTauriInvoke` 的 `vi.doMock` 用法 | 读 `useRecentFiles.test.ts:85-105`、`webTools.test.ts`      | **正确**：均先 `vi.resetModules()` 再 `mockTauriInvoke` 后 `await import()`，符合 `doMock` 不提升的语义 |
+| `src/test/mocks/tauri.ts` 严格性      | 读源码                                                      | **正确**：未注册的命令 `Promise.reject` 而非静默 resolve（优于 E2E 侧做法）                             |
+| `main.rs` 无测试                      | 读源码                                                      | 合理：仅 panic hook 包装，`run()` 在 `lib.rs`                                                           |
+| 失败 3 用例非代码回归                 | `git status`                                                | 工作树无 modified 文件，仅 8 个 untracked review 文档                                                   |
+| 单并发全量通过                        | `npx vitest run --maxWorkers=1`                             | 81 passed / 993 passed                                                                                  |
 
 ---
 
 ## 10. 与既有阶段的关联修正
 
-| 原记录 | 本阶段核实结果 |
-|---|---|
-| S0：「`npm run test` 81 文件 / 993 测试全绿（两次运行结果一致）」 | **需加限定**。当前环境默认并发稳定失败 3 个，单并发全绿。该结论依赖机器负载，不具备跨环境稳定性 |
-| S0：coverage 运行「稳定漏跑 `useRightPanelLayout.test.tsx`」 | 本次 coverage 运行未复现该漏跑（81 文件全部执行），但出现 broker timeout 与 3 个失败。S0 当时归因于「环境倾向」是对的，但根因更可能是**同一类时序/负载问题**，而非该文件特有 |
-| S5 P1：AI Markdown 缺 `rehypeSanitizeSvgStyles` | **确认成立并加强**。本阶段证明该缺口无法被任何现有测试发现，且 `markdownSanitize.ts` 自身零测试 |
-| S6：视口/滚动相关问题 | **定位到测试盲区根因**。全局 IntersectionObserver mock 使 IO 回调链路在单测中完全不可达 |
+| 原记录                                                            | 本阶段核实结果                                                                                                                                                               |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S0：「`npm run test` 81 文件 / 993 测试全绿（两次运行结果一致）」 | **需加限定**。当前环境默认并发稳定失败 3 个，单并发全绿。该结论依赖机器负载，不具备跨环境稳定性                                                                              |
+| S0：coverage 运行「稳定漏跑 `useRightPanelLayout.test.tsx`」      | 本次 coverage 运行未复现该漏跑（81 文件全部执行），但出现 broker timeout 与 3 个失败。S0 当时归因于「环境倾向」是对的，但根因更可能是**同一类时序/负载问题**，而非该文件特有 |
+| S5 P1：AI Markdown 缺 `rehypeSanitizeSvgStyles`                   | **确认成立并加强**。本阶段证明该缺口无法被任何现有测试发现，且 `markdownSanitize.ts` 自身零测试                                                                              |
+| S6：视口/滚动相关问题                                             | **定位到测试盲区根因**。全局 IntersectionObserver mock 使 IO 回调链路在单测中完全不可达                                                                                      |
 
 ---
 

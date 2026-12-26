@@ -8,8 +8,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 按各平台官方文档更新模型预设：新增 Kimi K3.1 Pro、Qwen4-Max、Qwen3.8-Flash、GLM-5.4、Doubao Seed 2.2 Turbo / Evolving 与 OpenRouter 新型号，补充 MiMo UltraSpeed 和百炼 DeepSeek V4.1 Flash 1214；移除即将下线的 Kimi K2.6，旧配置自动迁移到平台新默认模型。
+- 修正 Qwen3.7-Plus / Qwen3.8-Max 与 Doubao Seed 2.1 系列的官方上下文和 Qwen3.8-Max / Seed 2.1 Lite 思考能力标记，兼容 GLM-5.4、Kimi K3.1 / K3.2 不可关闭思考的请求约束。
+
 ### Fixed
 
+- 修复 AI 流式工作期间切换 Tab 后可能读取并引用其他文档的问题：文档工具按会话锚点与来源固定授权范围，范围外证据不再显示为已验证；普通页码仍跳回会话文档，较慢的旧条款解析也不会覆盖较新的引用跳转。
 - 升级 Vite、parse5 与 semver 的补丁版本，修复开发服务器远程代码执行及解析 / 范围处理拒绝服务漏洞，恢复前端依赖审计门禁。
 
 ## [0.4.1] - 2026-12-13
