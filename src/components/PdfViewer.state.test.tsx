@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+} from "@testing-library/react";
 import PdfViewer, { groupSessionsByPage } from "./PdfViewer";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_SETTINGS } from "../services/settings";
@@ -24,10 +30,10 @@ const PAGE_HEIGHTS = [200, 250, 300, 350, 400];
 const NUM_PAGES = PAGE_HEIGHTS.length;
 const PAGE_SPACING = 24;
 
-function createMockPdf() {
+function createMockPdf(outline: unknown[] = []) {
   return {
     numPages: NUM_PAGES,
-    getOutline: vi.fn(() => Promise.resolve([])),
+    getOutline: vi.fn(() => Promise.resolve(outline)),
     getPage: vi.fn(async (pageNum: number) => {
       const height = PAGE_HEIGHTS[pageNum - 1] ?? 300;
       const viewport = {
@@ -537,5 +543,46 @@ describe("PdfViewer tab state isolation", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(pageInput.textContent).toBe("3");
+  });
+
+  it("resizes the outline sidebar by dragging and keeps its width when reopened", async () => {
+    mockGetDocument.mockReturnValue({
+      promise: Promise.resolve(
+        createMockPdf([{ title: "Chapter 1", dest: null, items: [] }])
+      ),
+    });
+
+    const { container } = render(
+      <PdfViewer
+        tabId="tab-1"
+        filePath="/fake/test.pdf"
+        settings={DEFAULT_SETTINGS}
+      />
+    );
+
+    const outlineToggle = await screen.findByRole("button", { name: "目录" });
+    await waitFor(() => expect(outlineToggle).toBeEnabled());
+    fireEvent.click(outlineToggle);
+
+    const sidebar = container.querySelector<HTMLElement>(
+      ".pdf-outline-sidebar"
+    );
+    expect(sidebar?.style.width).toBe("240px");
+
+    const resizer = screen.getByRole("separator", {
+      name: "调整目录宽度",
+    });
+    act(() => {
+      fireEvent.mouseDown(resizer, { clientX: 240, clientY: 100 });
+      fireEvent.mouseMove(window, { clientX: 320, clientY: 100 });
+      fireEvent.mouseUp(window);
+    });
+    expect(sidebar?.style.width).toBe("320px");
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭目录" }));
+    fireEvent.click(outlineToggle);
+    expect(
+      container.querySelector<HTMLElement>(".pdf-outline-sidebar")?.style.width
+    ).toBe("320px");
   });
 });

@@ -39,6 +39,32 @@ test.describe("PDF outline jump", () => {
     await expect(page.getByLabel("页码")).toBeVisible();
   });
 
+  test("resizes the outline sidebar by dragging its divider", async ({
+    page,
+  }) => {
+    await page.getByLabel("目录").click();
+    const sidebar = page.locator(".pdf-outline-sidebar");
+    const resizer = page.getByRole("separator", { name: "调整目录宽度" });
+    await expect(sidebar).toHaveCSS("width", "240px");
+
+    const bounds = await resizer.boundingBox();
+    expect(bounds).not.toBeNull();
+    await page.mouse.move(
+      bounds!.x + bounds!.width / 2,
+      bounds!.y + bounds!.height / 2
+    );
+    await page.mouse.down();
+    await page.mouse.move(bounds!.x + bounds!.width / 2 + 100, bounds!.y + 40, {
+      steps: 5,
+    });
+    await page.mouse.up();
+
+    await expect(sidebar).toHaveCSS("width", "340px");
+    await page.getByLabel("关闭目录").click();
+    await page.getByLabel("目录").click();
+    await expect(sidebar).toHaveCSS("width", "340px");
+  });
+
   test("clicking an outline item scrolls precisely to the target line", async ({
     page,
   }) => {

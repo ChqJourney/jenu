@@ -142,6 +142,25 @@
   overflow: hidden;
 }
 
+.pdf-outline-resizer {
+  width: 6px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+
+.pdf-outline-resizer:hover,
+.pdf-outline-resizer.dragging {
+  background: var(--blue-tint-8);
+}
+
+.pdf-outline-resizer:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--blue-material);
+}
+
 .pdf-outline-header {
   display: flex;
   align-items: center;
