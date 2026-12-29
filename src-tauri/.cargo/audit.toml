@@ -6,8 +6,13 @@
 # 实际风险低：updater 只解压经 minisign 签名校验的更新包；应用自身的词典解压
 # 不调用 extract()（手动按条目限量读，见 dictionary.rs），且直依赖已升至 zip 9.x。
 # 上游迁移到 zip >= 9 后应移除此 ignore。
+# RUSTSEC-2026-0724 的 zbus 4.x 来自 keyring 未启用的 async-secret-service
+# 可选依赖；当前 Linux 使用 dbus-secret-service 同步实现。实际启用的
+# tauri-plugin-single-instance zbus 5.x 已升级至 5.19.1。keyring 大版本
+# 升级移除 zbus 4.x 后应移除此 ignore。
 ignore = [
     "RUSTSEC-2026-0367",
     "RUSTSEC-2026-0368",
     "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0724",
 ]
